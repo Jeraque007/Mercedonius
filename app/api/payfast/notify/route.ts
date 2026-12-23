@@ -1,92 +1,171 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { paymentStore } from '../../../lib/paymentStore';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { amountsMatch, extendPaidThrough, isPlanId, type PlanId } from '@lib/access-rules';
+import { createServiceDatabaseClient, ensureAccessRecord, ServiceUnavailableError } from '@lib/server/access';
 import {
+  confirmItnWithPayFast,
+  getPayFastConfig,
   parsePayFastParams,
-  PAYFAST_MERCHANT_ID,
-  PAYFAST_VALIDATE_URL,
+  PayFastConfigError,
   verifyPayFastSignature,
 } from '../../../lib/payfast';
 
-const PAYFAST_SANDBOX = process.env.PAYFAST_SANDBOX === 'true';
+export const runtime = 'nodejs';
 
+/**
+ * POST /api/payfast/notify — PayFast ITN (payment notification).
+ *
+ * The ONLY place paid access is granted. A notification counts only if:
+ *   1. it is for our merchant id,
+ *   2. its signature matches our passphrase,
+ *   3. PayFast itself confirms it (VALID),
+ *   4. it matches a pending payment we created, for the same account,
+ *   5. the amount matches what we asked for.
+ * Each (pf_payment_id, status) is processed once; repeats return OK.
+ * Any non-200 makes PayFast retry later, so temporary failures are safe.
+ */
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const params = parsePayFastParams(rawBody);
+
+  let config;
+  let db: SupabaseClient;
   try {
-    const rawBody = await req.text();
-    const params = parsePayFastParams(rawBody);
-
-    if (params.merchant_id !== PAYFAST_MERCHANT_ID) {
-      return NextResponse.json({ error: 'Invalid merchant_id' }, { status: 400 });
-    }
-
-    if (!verifyPayFastSignature(params)) {
-      return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
-    }
-
-    // Formal ITN validation against PayFast's validate endpoint (soft gate:
-    // the cryptographic signature above is the real gate. An explicit INVALID
-    // from PayFast rejects; an unreachable endpoint logs a warning and we
-    // proceed on signature verification alone).
-    const validation = await validatePayFastITN(rawBody);
-    if (validation === 'invalid') {
-      return NextResponse.json({ error: 'PayFast ITN validation failed' }, { status: 400 });
-    }
-    if (validation === 'unknown') {
-      console.warn(
-        '[PayFast ITN] validate endpoint unreachable; proceeding on signature verification only',
-      );
-    }
-
-    const paymentId = params.m_payment_id || 'unknown';
-    const amount = params.amount || '0';
-    const status = params.payment_status || 'COMPLETE';
-    const plan = params.custom_str1 || null;
-
-    paymentStore.set(paymentId, {
-      paymentId,
-      amount,
-      status,
-      plan,
-      mode: null,
-      at: new Date().toISOString(),
-    });
-
-    console.log('[PayFast IPN]', { paymentId, amount, status, plan });
-
-    return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    config = getPayFastConfig();
+    db = createServiceDatabaseClient();
   } catch (e) {
-    console.error('[PayFast IPN error]', e);
+    if (e instanceof PayFastConfigError || e instanceof ServiceUnavailableError) {
+      console.error('[PayFast ITN]', e.message);
+      return NextResponse.json({ error: 'Not configured' }, { status: 503 });
+    }
+    throw e;
+  }
+
+  if (params.merchant_id !== config.merchantId) {
+    return NextResponse.json({ error: 'Invalid merchant_id' }, { status: 400 });
+  }
+  if (!verifyPayFastSignature(params, config.passphrase)) {
+    console.warn('[PayFast ITN] signature mismatch for', params.m_payment_id);
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
+  }
+  if (!(await confirmItnWithPayFast(config, params))) {
+    console.warn('[PayFast ITN] PayFast did not confirm', params.m_payment_id);
+    return NextResponse.json({ error: 'Not confirmed by PayFast' }, { status: 400 });
+  }
+
+  const paymentId = params.m_payment_id;
+  const pfPaymentId = params.pf_payment_id;
+  const status = params.payment_status;
+  if (!paymentId || !pfPaymentId || !status) {
+    return NextResponse.json({ error: 'Missing payment fields' }, { status: 400 });
+  }
+
+  try {
+    const { data: payment, error: lookupError } = await db
+      .from('payments')
+      .select('m_payment_id,user_id,plan,amount_zar,status')
+      .eq('m_payment_id', paymentId)
+      .maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!payment || !isPlanId(payment.plan)) {
+      console.warn('[PayFast ITN] unknown payment', paymentId);
+      return NextResponse.json({ error: 'Unknown payment' }, { status: 400 });
+    }
+    if (params.custom_str2 && params.custom_str2 !== payment.user_id) {
+      console.warn('[PayFast ITN] account mismatch for', paymentId);
+      return NextResponse.json({ error: 'Account mismatch' }, { status: 400 });
+    }
+    if (status === 'COMPLETE' && !amountsMatch(payment.amount_zar, params.amount_gross)) {
+      console.warn('[PayFast ITN] amount mismatch for', paymentId, params.amount_gross, payment.amount_zar);
+      return NextResponse.json({ error: 'Amount mismatch' }, { status: 400 });
+    }
+
+    // Claim this notification. A duplicate means it was already processed.
+    const { error: claimError } = await db.from('payment_events').insert({
+      pf_payment_id: pfPaymentId,
+      payment_status: status,
+      m_payment_id: paymentId,
+      amount_gross: params.amount_gross ? Number(params.amount_gross) : null,
+      token: params.token || null,
+    });
+    if (claimError) {
+      if (claimError.code === '23505') return ok();
+      throw new Error(claimError.message);
+    }
+
+    try {
+      await applyNotification(db, {
+        userId: payment.user_id,
+        plan: payment.plan,
+        paymentId,
+        paymentStatus: payment.status,
+        status,
+        token: params.token || null,
+      });
+    } catch (applyError) {
+      // Release the claim so PayFast's retry can process it again.
+      await db.from('payment_events').delete()
+        .eq('pf_payment_id', pfPaymentId)
+        .eq('payment_status', status);
+      throw applyError;
+    }
+
+    console.log('[PayFast ITN] processed', { paymentId, status, plan: payment.plan });
+    return ok();
+  } catch (e) {
+    console.error('[PayFast ITN error]', e);
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
   }
 }
 
-/**
- * POST the raw ITN body back to PayFast's validate endpoint.
- * Returns 'valid' | 'invalid' | 'unknown'. Forwarding the raw body (exactly
- * as PayFast sent it) is the most faithful validation per PayFast's spec.
- */
-async function validatePayFastITN(rawBody: string): Promise<'valid' | 'invalid' | 'unknown'> {
-  try {
-    const res = await fetch(PAYFAST_VALIDATE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: rawBody,
-      signal: AbortSignal.timeout(8000),
-    });
-    const text = await res.text();
-    const t = text.trim();
-    if (t === 'VALID') return 'valid';
-    if (t === 'INVALID') return 'invalid';
-    return 'unknown';
-  } catch (e) {
-    console.error('[PayFast validate error]', e);
-    return 'unknown';
+function ok() {
+  return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+}
+
+async function applyNotification(
+  db: SupabaseClient,
+  n: { userId: string; plan: PlanId; paymentId: string; paymentStatus: string; status: string; token: string | null },
+): Promise<void> {
+  const now = new Date();
+
+  if (n.status === 'COMPLETE') {
+    const record = await ensureAccessRecord(db, n.userId, now);
+    const paidThrough = extendPaidThrough(record.paid_through, n.plan, now);
+    const update: Record<string, unknown> = {
+      plan: n.plan,
+      paid_through: paidThrough.toISOString(),
+      subscription_status: n.plan === 'monthly' ? 'active' : null,
+      updated_at: now.toISOString(),
+    };
+    if (n.plan === 'monthly' && n.token) update.payfast_token = n.token;
+    await must(db.from('subscriptions').update(update).eq('user_id', n.userId));
+    await must(db.from('payments').update({ status: 'complete', updated_at: now.toISOString() })
+      .eq('m_payment_id', n.paymentId));
+    return;
+  }
+
+  if (n.status === 'CANCELLED') {
+    // Recurring billing stopped. Time already paid for is kept.
+    if (n.plan === 'monthly') {
+      await must(db.from('subscriptions')
+        .update({ subscription_status: 'cancelled', updated_at: now.toISOString() })
+        .eq('user_id', n.userId)
+        .eq('plan', 'monthly'));
+    }
+    if (n.paymentStatus === 'pending') {
+      await must(db.from('payments').update({ status: 'cancelled', updated_at: now.toISOString() })
+        .eq('m_payment_id', n.paymentId));
+    }
+    return;
+  }
+
+  if (n.status === 'FAILED' && n.paymentStatus === 'pending') {
+    await must(db.from('payments').update({ status: 'failed', updated_at: now.toISOString() })
+      .eq('m_payment_id', n.paymentId));
   }
 }
 
-export async function GET() {
-  return NextResponse.json({
-    count: paymentStore.count(),
-    payments: paymentStore.list(),
-    sandbox: PAYFAST_SANDBOX,
-  });
+async function must(query: PromiseLike<{ error: { message: string } | null }>): Promise<void> {
+  const { error } = await query;
+  if (error) throw new Error(error.message);
 }

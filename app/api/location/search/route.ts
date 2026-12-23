@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import tzLookup from '@photostructure/tz-lookup';
+import { createServiceDatabaseClient, requireAccess, ServiceUnavailableError } from '@lib/server/access';
 
 interface NominatimPlace {
   lat: string;
@@ -23,6 +24,18 @@ export async function GET(req: NextRequest) {
   }
   if (query.length > 120) {
     return NextResponse.json({ error: 'Place search must be 120 characters or fewer.' }, { status: 400 });
+  }
+
+  // Place search serves paid features (location settings, birth chart).
+  try {
+    const gate = await requireAccess(createServiceDatabaseClient(), req);
+    if ('response' in gate) return gate.response;
+  } catch (error) {
+    if (error instanceof ServiceUnavailableError) {
+      return NextResponse.json({ error: 'Place search is not configured.' }, { status: 503 });
+    }
+    console.error('[Location search] access check failed', error);
+    return NextResponse.json({ error: 'Place search failed. Please try again.' }, { status: 500 });
   }
 
   try {

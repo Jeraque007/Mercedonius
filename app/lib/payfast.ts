@@ -1,57 +1,65 @@
 import { createHash, timingSafeEqual } from 'crypto';
+import { PLAN_PRICES_USD, type PlanId } from '@lib/access-rules';
 
 /**
- * PayFast payment integration for Mercedonius (Next.js).
+ * PayFast integration for Mercedonius (server-only).
  *
- * Generates PayFast checkout URLs server-side and handles ZAR conversion.
- * Merchant config matches layout.tsx values.
+ * Credentials come ONLY from environment variables — never from source.
+ * If any required value is missing, getPayFastConfig() throws and checkout
+ * is refused, rather than falling back to a key that could leak.
+ *
+ *   PAYFAST_SANDBOX=true  → PAYFAST_SANDBOX_MERCHANT_ID, PAYFAST_SANDBOX_MERCHANT_KEY,
+ *                           PAYFAST_SANDBOX_SALT_PASSPHRASE (or PAYFAST_SANDBOX_PASSPHRASE)
+ *   otherwise (live)      → PAYFAST_MERCHANT_ID, PAYFAST_MERCHANT_KEY,
+ *                           PAYFAST_SECURITY_PASSPHRASE (or PAYFAST_PASSPHRASE)
+ *
+ * A passphrase is mandatory: PayFast requires one for recurring billing.
  */
 
-const PAYFAST_SANDBOX = process.env.PAYFAST_SANDBOX === 'true';
+const SANDBOX_PROCESS_URL = 'https://sandbox.payfast.co.za/eng/process';
+const SANDBOX_VALIDATE_URL = 'https://sandbox.payfast.co.za/eng/query/validate';
+const LIVE_PROCESS_URL = 'https://www.payfast.co.za/eng/process';
+const LIVE_VALIDATE_URL = 'https://www.payfast.co.za/eng/query/validate';
 
-const PAYFAST_SANDBOX_MERCHANT_ID =
-  process.env.PAYFAST_SANDBOX_MERCHANT_ID || process.env.PAYFAST_MERCHANT_ID || '10036507';
-const PAYFAST_SANDBOX_MERCHANT_KEY =
-  process.env.PAYFAST_SANDBOX_MERCHANT_KEY || process.env.PAYFAST_MERCHANT_KEY || '7zwxmbbv6nbz1';
-const PAYFAST_SANDBOX_URL = process.env.PAYFAST_SANDBOX_URL || 'https://sandbox.payfast.co.za/eng/process';
-const PAYFAST_SANDBOX_VALIDATE_URL =
-  process.env.PAYFAST_SANDBOX_VALIDATE_URL || 'https://sandbox.payfast.co.za/eng/query/validate';
+export interface PayFastConfig {
+  sandbox: boolean;
+  merchantId: string;
+  merchantKey: string;
+  passphrase: string;
+  processUrl: string;
+  validateUrl: string;
+}
 
-const PAYFAST_MERCHANT_ID = PAYFAST_SANDBOX
-  ? PAYFAST_SANDBOX_MERCHANT_ID
-  : (process.env.PAYFAST_MERCHANT_ID || '13644024');
-const PAYFAST_MERCHANT_KEY = PAYFAST_SANDBOX
-  ? PAYFAST_SANDBOX_MERCHANT_KEY
-  : (process.env.PAYFAST_MERCHANT_KEY || 'eki2ah3zqprwe');
-const PAYFAST_PASSPHRASE = PAYFAST_SANDBOX
-  ? (
-    process.env.PAYFAST_SANDBOX_SALT_PASSPHRASE
-    || process.env.PAYFAST_SANDBOX_PASSPHRASE
-    || process.env.PAYFAST_PASSPHRASE
-    || process.env.PAYFAST_SECURITY_PASSPHRASE
-    || '963hlvbsbtest'
-  )
-  : (process.env.PAYFAST_SECURITY_PASSPHRASE || process.env.PAYFAST_PASSPHRASE || ',Usiness-ynergy/octor75');
-const PAYFAST_GATEWAY_URL = PAYFAST_SANDBOX
-  ? PAYFAST_SANDBOX_URL
-  : (process.env.PAYFAST_URL || 'https://my.payfast.io');
-const PAYFAST_VALIDATE_URL = PAYFAST_SANDBOX
-  ? PAYFAST_SANDBOX_VALIDATE_URL
-  : 'https://www.payfast.co.za/eng/query/validate';
+export class PayFastConfigError extends Error {}
 
-export {
-  PAYFAST_GATEWAY_URL,
-  PAYFAST_VALIDATE_URL,
-  PAYFAST_MERCHANT_ID,
-  PAYFAST_MERCHANT_KEY,
-  PAYFAST_PASSPHRASE,
-  PAYFAST_SANDBOX,
-};
+export function getPayFastConfig(env: Record<string, string | undefined> = process.env): PayFastConfig {
+  const sandbox = env.PAYFAST_SANDBOX === 'true';
+  const merchantId = (sandbox ? env.PAYFAST_SANDBOX_MERCHANT_ID : env.PAYFAST_MERCHANT_ID)?.trim();
+  const merchantKey = (sandbox ? env.PAYFAST_SANDBOX_MERCHANT_KEY : env.PAYFAST_MERCHANT_KEY)?.trim();
+  const passphrase = (sandbox
+    ? env.PAYFAST_SANDBOX_SALT_PASSPHRASE || env.PAYFAST_SANDBOX_PASSPHRASE
+    : env.PAYFAST_SECURITY_PASSPHRASE || env.PAYFAST_PASSPHRASE)?.trim();
 
-const PRICE_MONTHLY_USD = 2.99;
-const PRICE_ANNUAL_USD = 39.99;
-const DEFAULT_EXCHANGE_RATE = 19.10; // USD -> ZAR fallback
-const CACHE_TTL_MS = 5 * 60 * 1000;
+  const missing = [
+    !merchantId && (sandbox ? 'PAYFAST_SANDBOX_MERCHANT_ID' : 'PAYFAST_MERCHANT_ID'),
+    !merchantKey && (sandbox ? 'PAYFAST_SANDBOX_MERCHANT_KEY' : 'PAYFAST_MERCHANT_KEY'),
+    !passphrase && (sandbox ? 'PAYFAST_SANDBOX_SALT_PASSPHRASE' : 'PAYFAST_SECURITY_PASSPHRASE'),
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    throw new PayFastConfigError(`PayFast is not configured: missing ${missing.join(', ')}`);
+  }
+
+  return {
+    sandbox,
+    merchantId: merchantId!,
+    merchantKey: merchantKey!,
+    passphrase: passphrase!,
+    processUrl: sandbox ? SANDBOX_PROCESS_URL : LIVE_PROCESS_URL,
+    validateUrl: sandbox ? SANDBOX_VALIDATE_URL : LIVE_VALIDATE_URL,
+  };
+}
+
+// ── Signatures ───────────────────────────────────────────────
 
 export function pfEncode(str: string): string {
   return encodeURIComponent(String(str).trim())
@@ -66,12 +74,18 @@ export function pfEncode(str: string): string {
     .replace(/,/g, '%2C');
 }
 
+/**
+ * MD5 signature over the fields in order, plus the passphrase.
+ * Checkout forms skip blank fields; ITN verification must include them
+ * (PayFast signs every field it posts, blank or not) — pass includeEmpty.
+ */
 export function generatePayFastSignature(
   fields: Record<string, string>,
-  passphrase = PAYFAST_PASSPHRASE,
+  passphrase: string,
+  { includeEmpty = false }: { includeEmpty?: boolean } = {},
 ): string {
   const signatureInputs = Object.entries(fields)
-    .filter(([key, value]) => key !== 'signature' && value !== '')
+    .filter(([key, value]) => key !== 'signature' && (includeEmpty || value !== ''))
     .map(([key, value]) => `${key}=${pfEncode(value)}`)
     .join('&');
   const stringToHash = passphrase
@@ -80,11 +94,12 @@ export function generatePayFastSignature(
   return createHash('md5').update(stringToHash).digest('hex');
 }
 
-export function verifyPayFastSignature(fields: Record<string, string>, passphrase = PAYFAST_PASSPHRASE): boolean {
+/** Verify an ITN (notification) signature. Blank fields are part of the signed string. */
+export function verifyPayFastSignature(fields: Record<string, string>, passphrase: string): boolean {
   const providedSignature = fields.signature;
   if (!providedSignature || !/^[a-f\d]{32}$/i.test(providedSignature)) return false;
 
-  const expectedSignature = generatePayFastSignature(fields, passphrase);
+  const expectedSignature = generatePayFastSignature(fields, passphrase, { includeEmpty: true });
   return timingSafeEqual(
     Buffer.from(providedSignature.toLowerCase(), 'hex'),
     Buffer.from(expectedSignature, 'hex'),
@@ -95,8 +110,13 @@ export function parsePayFastParams(rawBody: string): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(rawBody));
 }
 
+// ── Pricing ──────────────────────────────────────────────────
+
+const DEFAULT_EXCHANGE_RATE = 19.10; // USD -> ZAR fallback
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
 let cachedExchangeRate: number | null = null;
-let cachedAt: number = 0;
+let cachedAt = 0;
 
 export async function getUsdToZarRate(): Promise<number> {
   const now = Date.now();
@@ -128,77 +148,108 @@ export async function usdToZar(usdAmount: number): Promise<number> {
   return Math.round(usdAmount * rate * 100) / 100;
 }
 
-interface PlanConfig {
-  id: "monthly" | "annual";
-  name: string;
-  amountUsd: number;
-  description: string;
-}
-
-export const PLAN_CONFIGS: Record<string, PlanConfig> = {
+export const PLAN_CONFIGS: Readonly<Record<PlanId, { name: string; description: string }>> = {
   monthly: {
-    id: "monthly",
-    name: "Mercedonius Monthly Subscription",
-    amountUsd: PRICE_MONTHLY_USD,
-    description: "Mercedonius calendar - monthly subscription ($2.99 USD)",
+    name: 'Mercedonius Monthly Subscription',
+    description: `Mercedonius calendar - monthly subscription, renews each month ($${PLAN_PRICES_USD.monthly} USD)`,
   },
   annual: {
-    id: "annual",
-    name: "Mercedonius Annual Subscription",
-    amountUsd: PRICE_ANNUAL_USD,
-    description: "Mercedonius calendar - annual subscription ($39.99 USD)",
+    name: 'Mercedonius Annual Access',
+    description: `Mercedonius calendar - 12 months access, once-off ($${PLAN_PRICES_USD.annual} USD)`,
   },
 };
 
-export async function buildPayFastFields({
-  planId,
-  returnUrl,
-  cancelUrl,
-  notifyUrl,
-  emailAddress,
-  nameFirst = 'Mercedonius',
-  nameLast = 'Customer',
-}: {
-  planId: 'monthly' | 'annual';
-  returnUrl: string;
-  cancelUrl: string;
-  notifyUrl: string;
-  emailAddress?: string;
-  nameFirst?: string;
-  nameLast?: string;
-}): Promise<Record<string, string>> {
+/** PayFast recurring-billing frequency code for monthly. */
+const FREQUENCY_MONTHLY = '3';
+
+/**
+ * Build the signed PayFast checkout fields. Field ORDER matters for the
+ * signature and follows PayFast's documented order: merchant, customer,
+ * transaction, custom fields, then recurring billing.
+ *
+ *  custom_str1 = plan id, custom_str2 = Supabase user id.
+ *  Monthly adds subscription fields (charged today, then every month until
+ *  cancelled). Annual is a single payment.
+ */
+export function buildPayFastFields(
+  config: PayFastConfig,
+  {
+    planId,
+    userId,
+    email,
+    paymentId,
+    amountZar,
+    billingDate,
+    returnUrl,
+    cancelUrl,
+    notifyUrl,
+  }: {
+    planId: PlanId;
+    userId: string;
+    email: string;
+    paymentId: string;
+    amountZar: number;
+    /** YYYY-MM-DD, the date of the first monthly charge (today). */
+    billingDate: string;
+    returnUrl: string;
+    cancelUrl: string;
+    notifyUrl: string;
+  },
+): Record<string, string> {
   const plan = PLAN_CONFIGS[planId];
-  if (!plan) throw new Error('Unknown plan: ' + planId);
-
-  const amountZar = await usdToZar(plan.amountUsd);
-  const paymentId = 'MER-' + planId + '-' + Date.now();
-
-  const sigFields: Record<string, string> = {
-    merchant_id: String(PAYFAST_MERCHANT_ID).trim(),
-    merchant_key: String(PAYFAST_MERCHANT_KEY).trim(),
-    return_url: String(returnUrl).trim(),
-    cancel_url: String(cancelUrl).trim(),
-    notify_url: String(notifyUrl).trim(),
-    name_first: String(nameFirst).trim(),
-    name_last: String(nameLast).trim(),
-    email_address: String(emailAddress || 'customer@mercedonius.sae963.com').trim(),
-    m_payment_id: String(paymentId).trim(),
-    amount: amountZar.toFixed(2),
-    item_name: String(plan.name).trim(),
-    item_description: String(plan.description).trim(),
-    custom_str1: String(planId).trim(),
-  };
-
-  const signature = generatePayFastSignature(sigFields);
+  const amount = amountZar.toFixed(2);
 
   const fields: Record<string, string> = {
-    ...sigFields,
-    signature,
+    merchant_id: config.merchantId,
+    merchant_key: config.merchantKey,
+    return_url: returnUrl,
+    cancel_url: cancelUrl,
+    notify_url: notifyUrl,
+    email_address: email.trim(),
+    m_payment_id: paymentId,
+    amount,
+    item_name: plan.name,
+    item_description: plan.description,
+    custom_str1: planId,
+    custom_str2: userId,
   };
 
-  return fields;
+  if (planId === 'monthly') {
+    fields.subscription_type = '1';
+    fields.billing_date = billingDate;
+    fields.recurring_amount = amount;
+    fields.frequency = FREQUENCY_MONTHLY;
+    fields.cycles = '0'; // 0 = until cancelled
+  }
+
+  return { ...fields, signature: generatePayFastSignature(fields, config.passphrase) };
 }
 
-export function getPlanUsdPrice(planId: 'monthly' | 'annual'): number {
-  return PLAN_CONFIGS[planId].amountUsd;
+/**
+ * Ask PayFast to confirm an ITN. Returns true only on an explicit VALID.
+ * An unreachable endpoint is treated as NOT valid: PayFast retries
+ * notifications that do not get a 200, so nothing is lost by refusing.
+ */
+export async function confirmItnWithPayFast(
+  config: PayFastConfig,
+  params: Record<string, string>,
+): Promise<boolean> {
+  // PayFast's reference implementation posts every field except the
+  // signature, encoded exactly as for signing.
+  const body = Object.entries(params)
+    .filter(([key]) => key !== 'signature')
+    .map(([key, value]) => `${key}=${pfEncode(value)}`)
+    .join('&');
+  try {
+    const res = await fetch(config.validateUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+    return (await res.text()).trim() === 'VALID';
+  } catch (e) {
+    console.error('[PayFast validate error]', e);
+    return false;
+  }
 }

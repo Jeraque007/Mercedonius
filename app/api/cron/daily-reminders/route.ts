@@ -8,6 +8,7 @@ import {
   getPushErrorStatus,
   type StoredPushSubscription,
 } from '@lib/server/push-reminders';
+import { evaluateAccess, type AccessRecord } from '@lib/access-rules';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -37,14 +38,37 @@ export async function GET(req: NextRequest) {
     const db = createPushDatabaseClient();
     const { data: subscriptions, error: queryError } = await db
       .from('push_subscriptions')
-      .select('endpoint,p256dh_key,auth_key,time_zone,device_type,last_sent_local_date')
+      .select('endpoint,p256dh_key,auth_key,time_zone,device_type,last_sent_local_date,user_id')
       .eq('device_type', 'mobile');
     if (queryError) throw new Error(`Could not load push subscriptions: ${queryError.message}`);
+    const rows = (subscriptions ?? []) as StoredPushSubscription[];
+
+    // Reminders are a paid feature: only accounts with a current trial or
+    // subscription receive them. Older sign-ups with no account are skipped.
+    const userIds = Array.from(new Set(rows.map((row) => row.user_id).filter((id): id is string => Boolean(id))));
+    const accessByUser = new Map<string, AccessRecord>();
+    if (userIds.length > 0) {
+      const { data: records, error: accessError } = await db
+        .from('subscriptions')
+        .select('user_id,trial_ends_at,plan,paid_through,subscription_status')
+        .in('user_id', userIds);
+      if (accessError) throw new Error(`Could not load access records: ${accessError.message}`);
+      for (const record of (records ?? []) as Array<AccessRecord & { user_id: string }>) {
+        accessByUser.set(record.user_id, record);
+      }
+    }
+    const runAt = new Date();
 
     let sent = 0;
     let removed = 0;
     let failed = 0;
-    for (const row of (subscriptions ?? []) as StoredPushSubscription[]) {
+    let skipped = 0;
+    for (const row of rows) {
+      const record = row.user_id ? accessByUser.get(row.user_id) : undefined;
+      if (!record || !evaluateAccess(record, runAt).hasAccess) {
+        skipped += 1;
+        continue;
+      }
       let localDate: string;
       try {
         localDate = getLocalDate(new Date(), row.time_zone);
@@ -107,7 +131,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: failed === 0, sent, removed, failed }, { status: failed ? 500 : 200 });
+    return NextResponse.json({ ok: failed === 0, sent, removed, failed, skipped }, { status: failed ? 500 : 200 });
   } catch (error) {
     console.error('Daily reminder run failed:', error);
     return NextResponse.json({ error: 'Daily reminder run failed.' }, { status: 500 });

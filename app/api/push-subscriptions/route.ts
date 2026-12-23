@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createPushDatabaseClient } from '@lib/server/push-reminders';
+import { createServiceDatabaseClient, getRequestUser, requireAccess } from '@lib/server/access';
 
 export const runtime = 'nodejs';
 
@@ -47,8 +47,23 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const db = createPushDatabaseClient();
+    const db = createServiceDatabaseClient();
+    // Daily reminders are a paid feature: trial or subscription required.
+    const gate = await requireAccess(db, req);
+    if ('response' in gate) return gate.response;
+
+    // An endpoint already registered to another account cannot be taken over.
+    const { data: existing, error: lookupError } = await db.from('push_subscriptions')
+      .select('user_id')
+      .eq('endpoint', parsed.data.subscription.endpoint)
+      .maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (existing?.user_id && existing.user_id !== gate.user.id) {
+      return NextResponse.json({ error: 'This device is registered to another account.' }, { status: 409 });
+    }
+
     const { error } = await db.from('push_subscriptions').upsert({
+      user_id: gate.user.id,
       endpoint: parsed.data.subscription.endpoint,
       p256dh_key: parsed.data.subscription.keys.p256dh,
       auth_key: parsed.data.subscription.keys.auth,
@@ -74,10 +89,16 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const db = createPushDatabaseClient();
+    const db = createServiceDatabaseClient();
+    // Only the account that registered a device may remove its reminders.
+    const user = await getRequestUser(db, req);
+    if (!user) {
+      return NextResponse.json({ error: 'Please sign in first.', code: 'signed_out' }, { status: 401 });
+    }
     const { error } = await db.from('push_subscriptions')
       .delete()
-      .eq('endpoint', parsed.data.endpoint);
+      .eq('endpoint', parsed.data.endpoint)
+      .eq('user_id', user.id);
     if (error) {
       console.error('Failed to remove push subscription:', error.message);
       return NextResponse.json({ error: 'Could not remove the push subscription.' }, { status: 500 });

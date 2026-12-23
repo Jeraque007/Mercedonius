@@ -1,8 +1,8 @@
 import 'server-only';
 
-import { createClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 export { getLocalDate } from '../push-reminder-time';
+export { createServiceDatabaseClient as createPushDatabaseClient } from './access';
 
 export interface StoredPushSubscription {
   endpoint: string;
@@ -11,18 +11,7 @@ export interface StoredPushSubscription {
   time_zone: string;
   device_type: 'mobile' | 'desktop';
   last_sent_local_date: string;
-}
-
-export function createPushDatabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) {
-    throw new Error('Push reminders require NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
-  }
-
-  return createClient(url, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  user_id: string | null;
 }
 
 export function configureWebPush(): void {
