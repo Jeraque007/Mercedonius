@@ -27,6 +27,7 @@ import {
   getMoonTropicalSign,
 } from '@lib/calendar-service';
 import { getWeekdayReferenceForDate, PLANET_GLYPHS } from '@data/astrology';
+import { useAccess } from './access-context';
 import {
   getSeasonalInstants,
   formatUtcInstant,
@@ -88,6 +89,8 @@ interface SundialDisplayProps {
 
 export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZone = null }: SundialDisplayProps) {
   const [activeSection, setActiveSection] = useState<string>('calendar');
+  // Switching dial sections is a paid feature; the dial itself stays visible.
+  const { guard, hasAccess, loading: accessLoading } = useAccess();
   const [showDialTip, setShowDialTip] = useState(true);
 
   useEffect(() => {
@@ -321,17 +324,17 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
             key={btn.id}
             type="button"
             className="dial-hotspot"
-            onClick={() => {
+            onClick={guard(() => {
               setActiveSection(btn.id);
               setShowDialTip(false);
-            }}
+            })}
             style={{
               left: `${btn.cxPct}%`,
               top: `${btn.cyPct}%`,
               transform: `translate(-50%, -50%) rotate(${btn.rotationDeg}deg)`,
             }}
-            aria-label={btn.label}
-            title={btn.label}
+            aria-label={!accessLoading && !hasAccess ? `${btn.label} (locked: subscribe to unlock)` : btn.label}
+            title={!accessLoading && !hasAccess ? `${btn.label} 🔒` : btn.label}
             data-active={activeSection === btn.id ? 'true' : 'false'}
           />
         );

@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAccess } from './access-context';
+
+type AuthFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 function decodeVapidKey(value: string): ArrayBuffer {
   const padding = '='.repeat((4 - (value.length % 4)) % 4);
@@ -15,6 +18,7 @@ function decodeVapidKey(value: string): ArrayBuffer {
 }
 
 async function saveSubscription(
+  authFetch: AuthFetch,
   subscription: PushSubscription
 ): Promise<void> {
   const serialized = subscription.toJSON();
@@ -22,7 +26,7 @@ async function saveSubscription(
     throw new Error('The browser returned an incomplete push subscription.');
   }
 
-  const response = await fetch('/api/push-subscriptions', {
+  const response = await authFetch('/api/push-subscriptions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -41,6 +45,9 @@ async function saveSubscription(
 }
 
 export function DailyReminder() {
+  // Phone reminders are a paid feature (trial or subscription).
+  const { authFetch, guard, hasAccess, loading: accessLoading } = useAccess();
+  const savedEndpoint = useRef<string | null>(null);
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
   const [mobile, setMobile] = useState(false);
   const [supported, setSupported] = useState(false);
@@ -68,10 +75,7 @@ export function DailyReminder() {
     if (canPush && isMobile) {
       void navigator.serviceWorker.getRegistration('/').then(async (registration) => {
         const existing = await registration?.pushManager.getSubscription();
-        if (existing) {
-          await saveSubscription(existing);
-          setSubscription(existing);
-        }
+        if (existing) setSubscription(existing);
       }).catch((registrationError: unknown) => {
         setError(registrationError instanceof Error
           ? registrationError.message
@@ -79,6 +83,16 @@ export function DailyReminder() {
       });
     }
   }, []);
+
+  // Re-link an existing device to the signed-in account once access is known.
+  useEffect(() => {
+    if (!subscription || accessLoading || !hasAccess) return;
+    if (savedEndpoint.current === subscription.endpoint) return;
+    savedEndpoint.current = subscription.endpoint;
+    void saveSubscription(authFetch, subscription).catch((saveError: unknown) => {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save your reminder subscription.');
+    });
+  }, [subscription, accessLoading, hasAccess, authFetch]);
 
   async function enableReminder() {
     setBusy(true);
@@ -109,7 +123,8 @@ export function DailyReminder() {
         createdSubscription = existing;
       }
 
-      await saveSubscription(existing);
+      await saveSubscription(authFetch, existing);
+      savedEndpoint.current = existing.endpoint;
       setSubscription(existing);
     } catch (subscriptionError) {
       if (createdSubscription) await createdSubscription.unsubscribe().catch(() => false);
@@ -126,7 +141,7 @@ export function DailyReminder() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/api/push-subscriptions', {
+      const response = await authFetch('/api/push-subscriptions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint: subscription.endpoint }),
@@ -186,8 +201,13 @@ export function DailyReminder() {
               {busy ? 'Saving…' : 'Turn off reminders'}
             </button>
           ) : (
-            <button type="button" className="nav-btn" disabled={busy} onClick={() => void enableReminder()}>
-              {busy ? 'Enabling…' : 'Enable daily reminders'}
+            <button
+              type="button"
+              className="nav-btn"
+              disabled={busy || accessLoading}
+              onClick={guard(() => void enableReminder())}
+            >
+              {busy ? 'Enabling…' : hasAccess ? 'Enable daily reminders' : '🔒 Enable daily reminders'}
             </button>
           )}
           {subscription && <span role="status" style={{ color: '#86efac', fontSize: '0.85rem' }}>Reminders enabled</span>}

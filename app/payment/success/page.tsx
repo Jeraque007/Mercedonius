@@ -3,75 +3,75 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useApp } from '../../context/AppContext.jsx';
+import { useAccess } from '../../components/access-context';
+
+type Phase = 'verifying' | 'verified' | 'pending' | 'failed' | 'signed_out';
 
 /**
- * PaymentSuccessPage - return target after a payment completes.
+ * PaymentSuccessPage — where PayFast sends the buyer back after paying.
  *
- * PayFast redirects the customer here on success (return_url). PayFast appends
- * its own query parameters:
- *   - m_payment_id  (the id we set in the hidden form field)
- *   - pf_payment_id (PayFast's internal id)
- *   - payment_status, amount_gross, amount_fee, etc.
- *
- * We extract m_payment_id (our paymentId), then poll /api/payment/verify until
- * the server-side record is COMPLETE (the PayFast ITN handler at
- * /api/payfast/notify stores it in paymentStore).
- *
- * In local test mode there is no payment id on the return URL — we trust the
- * return immediately so the UX still flows.
+ * Returning here does NOT unlock anything. Access is granted only by the
+ * verified PayFast notification (/api/payfast/notify). This page polls
+ * /api/payment/verify for the signed-in user's payment and reports what
+ * the server has recorded. PayFast's notification can lag behind the
+ * redirect, so after about a minute it says "still confirming" instead of
+ * claiming failure.
  */
 export default function PaymentSuccessPage() {
   const router = useRouter();
-  const { setIsPaid } = useApp();
-  const [phase, setPhase] = useState<'verifying' | 'verified' | 'failed'>('verifying');
+  const access = useAccess();
+  const [phase, setPhase] = useState<Phase>('verifying');
+  const { authFetch, refresh, loading: accessLoading, signedIn } = access;
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    // PayFast return uses m_payment_id; direct links use paymentId.
-    const paymentId = params.get('paymentId') || params.get('m_payment_id');
-
-    // Test mode: no payment ID on the return URL — trust the redirect.
+    if (accessLoading) return;
+    if (!signedIn) {
+      setPhase('signed_out');
+      return;
+    }
+    const paymentId = new URLSearchParams(window.location.search).get('paymentId');
     if (!paymentId) {
-      setIsPaid(true);
-      setPhase('verified');
-      const t = setTimeout(() => router.replace('/calendar'), 1400);
-      return () => clearTimeout(t);
+      setPhase('failed');
+      return;
     }
 
-    // Poll the server-side verify endpoint until the record is COMPLETE.
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
-    const MAX_ATTEMPTS = 12;
+    const MAX_ATTEMPTS = 30; // ~60 seconds
 
     const poll = async () => {
       attempts += 1;
       try {
-        const res = await fetch(`/api/payment/verify?paymentId=${encodeURIComponent(paymentId)}`, {
+        const res = await authFetch(`/api/payment/verify?paymentId=${encodeURIComponent(paymentId)}`, {
           cache: 'no-store',
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.verified) {
-            setIsPaid(true);
-            setPhase('verified');
-            const t = setTimeout(() => router.replace('/calendar'), 900);
-            return () => clearTimeout(t);
-          }
+        const data = res.ok ? await res.json() : null;
+        if (cancelled) return;
+        if (data?.verified) {
+          setPhase('verified');
+          await refresh();
+          timer = setTimeout(() => router.replace('/calendar'), 1500);
+          return;
+        }
+        if (data?.status === 'failed' || data?.status === 'cancelled') {
+          setPhase('failed');
+          return;
         }
       } catch {
         /* network blip — keep retrying */
       }
-
-      if (attempts < MAX_ATTEMPTS) {
-        setTimeout(poll, 1500);
-      } else {
-        setPhase('failed');
-      }
+      if (cancelled) return;
+      if (attempts < MAX_ATTEMPTS) timer = setTimeout(poll, 2000);
+      else setPhase('pending');
     };
 
-    poll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, setIsPaid]);
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [accessLoading, signedIn, authFetch, refresh, router]);
 
   return (
     <div
@@ -96,7 +96,7 @@ export default function PaymentSuccessPage() {
           letterSpacing: '0.1em',
         }}
       >
-        {phase === 'verifying' ? '⧗' : phase === 'verified' ? '✓' : '✕'}
+        {phase === 'verified' ? '✓' : phase === 'failed' ? '✕' : '⧗'}
       </div>
       <h1
         style={{
@@ -108,11 +108,13 @@ export default function PaymentSuccessPage() {
           textTransform: 'uppercase',
         }}
       >
-        {phase === 'verifying'
-          ? 'Verifying your subscription…'
-          : phase === 'verified'
-            ? 'Payment Successful'
-            : 'Verification failed'}
+        {phase === 'verified'
+          ? 'Payment Successful'
+          : phase === 'failed'
+            ? 'Payment not completed'
+            : phase === 'signed_out'
+              ? 'Please sign in'
+              : 'Confirming your payment…'}
       </h1>
       <p
         style={{
@@ -123,10 +125,14 @@ export default function PaymentSuccessPage() {
         }}
       >
         {phase === 'verifying'
-          ? 'Confirming your payment with Mercedonius…'
+          ? 'Waiting for PayFast to confirm your payment…'
           : phase === 'verified'
-            ? 'Your Mercedonius subscription is active. You now have full access to the calendar.'
-            : 'We could not confirm your payment. If you were charged, please contact support.'}
+            ? 'Your Mercedonius access is active. Taking you to the calendar…'
+            : phase === 'pending'
+              ? 'PayFast has not confirmed the payment yet. This can take a few minutes. Your access unlocks automatically once it does; you can keep using the calendar meanwhile.'
+              : phase === 'signed_out'
+                ? 'Sign in with the same email you paid with to see your access.'
+                : 'PayFast reported that this payment did not go through. You have not been charged for it.'}
       </p>
 
       {phase === 'failed' && (

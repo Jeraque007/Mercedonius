@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { MySkySection } from '../components/birth-sky';
 import { useSettings } from '../components/settings-context';
 import { OfficialEmailSection } from '../components/official-email-section';
+import { LockedFeature } from '../components/access-context';
 import { formatDateForDisplay } from '@lib/date-utils';
 import {
   getSunConstellation,
@@ -112,7 +113,9 @@ export default function MyskyPage(): JSX.Element {
         <OfficialEmailSection />
       </section>
 
-      <MySkySection now={now} todayView={todayView} />
+      <LockedFeature title="Your birth sky">
+        <MySkySection now={now} todayView={todayView} />
+      </LockedFeature>
     </div>
   );
 }

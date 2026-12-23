@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useAccess } from './access-context';
 
 export interface GeocodedPlace {
   name: string;
@@ -15,6 +16,7 @@ interface LocationSearchProps {
 
 export function LocationSearch({ onSelect }: LocationSearchProps) {
   const [query, setQuery] = useState('');
+  const { authFetch } = useAccess();
   const [results, setResults] = useState<GeocodedPlace[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetch(`/api/location/search?q=${encodeURIComponent(term)}`, {
+        const response = await authFetch(`/api/location/search?q=${encodeURIComponent(term)}`, {
           signal: controller.signal,
         });
         const payload = await response.json();
@@ -52,7 +54,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, authFetch]);
 
   return (
     <div className="location-search">

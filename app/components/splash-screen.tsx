@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useApp } from '../context/AppContext.jsx';
-import { processPayment, submitPayFastForm } from '../services/PaymentEngine.js';
+import { useAccess } from './access-context';
+import { PLAN_PRICES_USD, TRIAL_DAYS } from '@lib/access-rules';
 
 const FONT_700_URL = '/scratch/cinzel-700.woff2';
 const FONT_900_URL = '/scratch/cinzel-900.woff2';
@@ -103,50 +103,25 @@ export function SplashScreen() {
 
   const goWelcome = () => router.push('/calendar');
 
-  const { goTo, setIsPaid, isPaid, user } = useApp();
+  const access = useAccess();
   // ── Payment state ──
-  const [payingPlan, setPayingPlan] = useState<'monthly' | 'annual' | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [paySubmitting, setPaySubmitting] = useState(false);
 
+  // Sign-in is required before paying (first sign-in also starts the free
+  // trial), so signed-out visitors get the sign-in window first.
   const initiatePayment = async (planId: 'monthly' | 'annual') => {
     setPayError(null);
-    setPayingPlan(planId);
+    if (!access.signedIn) {
+      access.openPaywall();
+      return;
+    }
     setPaySubmitting(true);
-    const plan = {
-      id: planId,
-      name: planId === 'annual' ? 'Annual Subscription' : 'Monthly Subscription',
-    };
     try {
-      const result = await processPayment(plan, user, {
-        onSuccess: (res: any) => {
-          // Offline simulation: mark paid immediately, no external host.
-          if (res && res.mode === 'test') {
-            setIsPaid(true);
-            setPaySubmitting(false);
-            goTo('calendar');
-            return;
-          }
-
-        },
-        onError: (msg: any) => {
-          setPayError(msg);
-          setPaySubmitting(false);
-          setPayingPlan(null);
-        },
-      });
-
-      // sandbox / real: PayFast returned form fields + gateway action.
-      // Auto-submit the form to the PayFast gateway.
-      if (result && result.fields && result.action) {
-        submitPayFastForm(result.fields, result.action);
-        setPaySubmitting(false);
-      }
+      await access.startCheckout(planId);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Payment setup failed';
-      setPayError(msg);
+      setPayError(e instanceof Error ? e.message : 'Payment setup failed');
       setPaySubmitting(false);
-      setPayingPlan(null);
     }
   };
 
@@ -277,6 +252,20 @@ export function SplashScreen() {
           Welcome
         </button>
 
+        <p className="splash-body" style={{ marginTop: '1.5rem', marginBottom: 0 }}>
+          New here? Sign in for a {TRIAL_DAYS}-day free trial with full access. No card needed.
+        </p>
+        {!access.signedIn && (
+          <button
+            type="button"
+            className="splash-welcome-btn"
+            onClick={access.openPaywall}
+            style={{ textTransform: 'none', marginTop: '0.75rem' }}
+          >
+            Start free trial
+          </button>
+        )}
+
         {/* Two gold price buttons — Monthly / Annual */}
         <div
           className="splash-price-section"
@@ -294,7 +283,7 @@ export function SplashScreen() {
             className="splash-price-btn splash-price-monthly"
             disabled={paySubmitting}
             onClick={() => initiatePayment('monthly')}
-            aria-label="Monthly subscription — $2.99/month"
+            aria-label={`Monthly subscription — $${PLAN_PRICES_USD.monthly} a month, renews monthly`}
             style={{
               background: 'linear-gradient(135deg, rgba(212,175,55,0.15), rgba(212,175,55,0.05))',
               border: '1.5px solid #D4AF37',
@@ -323,14 +312,14 @@ export function SplashScreen() {
               t.style.boxShadow = 'none';
             }}
           >
-            Monthly — $2.99
+            Monthly — ${PLAN_PRICES_USD.monthly}
           </button>
           <button
             type="button"
             className="splash-price-btn splash-price-annual"
             disabled={paySubmitting}
             onClick={() => initiatePayment('annual')}
-            aria-label="Annual subscription — $39.99/year"
+            aria-label={`Annual access — $${PLAN_PRICES_USD.annual} once-off for 12 months`}
             style={{
               background: 'linear-gradient(135deg, rgba(212,175,55,0.25), rgba(212,175,55,0.1))',
               border: '1.5px solid #f0d060',
@@ -358,7 +347,7 @@ export function SplashScreen() {
               t.style.boxShadow = '0 0 25px rgba(212,175,55,0.4)';
             }}
           >
-            Annual — $39.99
+            Annual — ${PLAN_PRICES_USD.annual}
           </button>
         </div>
 

@@ -34,6 +34,7 @@ import { calendarDateInstant } from '@lib/time-policy';
 import { MONTH_ART } from '@lib/month-art';
 import { DAYS_OF_WEEK } from '@lib/month-config';
 import { useSettings } from '../components/settings-context';
+import { AccessBanner, useAccess } from '../components/access-context';
 
 /** Latin weekday short names (Sunday-first), used in Mercedonius view */
 const LATIN_WEEKDAY_SHORT = ['Sol', 'Lun', 'Mar', 'Mer', 'Iov', 'Ven', 'Sat'];
@@ -45,9 +46,11 @@ export default function CalendarPage(): JSX.Element {
   // Grid view mode is app-wide state (Settings page) — the buttons below
   // update the same shared value.
   const { viewMode, setViewMode, location } = useSettings();
+  const access = useAccess();
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [expandedImage, setExpandedImage] = useState<{ src: string; alt: string } | null>(null);
   const [selectedDatePopupOpen, setSelectedDatePopupOpen] = useState(false);
+  const [pendingDeepLinkOpen, setPendingDeepLinkOpen] = useState(false);
   const dateSheetRef = useRef<HTMLElement>(null);
   const dateSheetTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Details-section filter: mirrors the date card between the 13-month and
@@ -70,12 +73,13 @@ export default function CalendarPage(): JSX.Element {
   const goBack = () => router.push('/my-sky');
   const goNext = () => router.push('/zodiac-ring');
   const closeImage = () => setExpandedImage(null);
-  const selectCalendarDay = (date: Date, trigger: HTMLButtonElement) => {
+  // Opening a day's details is a paid feature; browsing months stays open.
+  const selectCalendarDay = access.guard((date: Date, trigger: HTMLButtonElement) => {
     dateSheetTriggerRef.current = trigger;
     setSelectedDate(date);
     setSelectedDatePopupOpen(true);
     if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
-  };
+  });
   const closeDateSheet = () => {
     setSelectedDatePopupOpen(false);
     window.requestAnimationFrame(() => {
@@ -147,8 +151,15 @@ export default function CalendarPage(): JSX.Element {
 
     setDetailsView('mercedonius');
     setSelectedDate(calendarDateInstant({ year, month, day }));
-    setSelectedDatePopupOpen(true);
+    setPendingDeepLinkOpen(true);
   }, [setViewMode]);
+  // A reminder link opens that day's details once access is known.
+  useEffect(() => {
+    if (!pendingDeepLinkOpen || access.loading) return;
+    setPendingDeepLinkOpen(false);
+    if (access.hasAccess) setSelectedDatePopupOpen(true);
+    else access.openPaywall();
+  }, [pendingDeepLinkOpen, access.loading, access.hasAccess, access.openPaywall]);
   const nextEvent = useMemo(() => (now ? getNextEvent(now) : null), [now]);
 
   useEffect(() => {
@@ -287,6 +298,8 @@ export default function CalendarPage(): JSX.Element {
           {gregorianLabel}
         </p>
       </header>
+
+      <AccessBanner />
 
       {/* Sundial hub — keep its square image and percentage-based hotspots aligned */}
       <section

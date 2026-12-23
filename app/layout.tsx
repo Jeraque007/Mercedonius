@@ -10,6 +10,7 @@ import './globals.css';
 import { SettingsProvider } from './components/settings-context';
 import { I18nProvider } from './components/i18n-provider';
 import { AppProvider } from './context/AppContext.jsx';
+import { AccessProvider } from './components/access-context';
 
 export const metadata: Metadata = {
   title: 'Mercedonius — 13-Month Astronomical Calendar',
@@ -45,9 +46,11 @@ export default function RootLayout({
         <AppProvider>
           <I18nProvider>
             <SettingsProvider>
-              <div className="celestial-background" />
-              {children}
-              <Footer />
+              <AccessProvider>
+                <div className="celestial-background" />
+                {children}
+                <Footer />
+              </AccessProvider>
             </SettingsProvider>
           </I18nProvider>
         </AppProvider>
@@ -56,9 +59,3 @@ export default function RootLayout({
   );
 
 }
-
-/* PayFast integration configuration - do not modify these values */
-const PAYFAST_MERCHANT_ID = '13644024';
-const PAYFAST_MERCHANT_KEY = 'eki2ah3zqprwe';
-const PAYFAST_PRICE_MONTHLY = 2.99;
-const PAYFAST_PRICE_ANNUAL = 39.99;

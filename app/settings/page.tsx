@@ -3,6 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { LocationPicker } from '../components/location-picker';
+import { LockedFeature } from '../components/access-context';
 import { useSettings } from '../components/settings-context';
 import type { ViewMode, ZodiacSystem } from '../components/settings-context';
 
@@ -63,7 +64,9 @@ export default function SettingsPage(): JSX.Element {
                 ? `Using ${location.name} · ${location.timeZone}`
                 : locationNotice ?? `Using device time zone ${location.timeZone}; coordinates are not available.`}
         </p>
-        <LocationPicker location={location} onChange={setLocation} />
+        <LockedFeature title="Choosing a location">
+          <LocationPicker location={location} onChange={setLocation} />
+        </LockedFeature>
       </section>
 
       <section style={{ marginBottom: '2rem' }}>
