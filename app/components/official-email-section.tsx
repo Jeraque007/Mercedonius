@@ -4,11 +4,12 @@
  * Official Email Address (under My Sky)
  * ======================================
  * A real, authentic email address used for birthday celebration and
- * reminders (Terms §9). Generic or fictitious addresses are rejected.
- * Stored in localStorage only — never sent anywhere by this build.
+ * reminders. Generic or fictitious addresses are rejected.
  */
 
 import React, { useEffect, useState } from 'react';
+import { getSupabaseClient } from '@lib/supabase';
+import { saveUserProfile } from '@lib/user-profile';
 
 const GENERIC_OR_FICTITIOUS_DOMAINS = new Set([
   'example.com',
@@ -47,21 +48,54 @@ export function OfficialEmailSection() {
   const [email, setEmail] = useState('');
   const [confirm, setConfirm] = useState('');
   const [emailOnFile, setEmailOnFile] = useState<string | null>(null);
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'saving' | 'awaiting_confirmation' | 'saved' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('mercedonius:officialEmail');
-      setEmailOnFile(stored || null);
-    } catch {
-      setEmailOnFile(null);
-    }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const loadEmail = async (userId: string, userEmail: string) => {
+      setSignedInEmail(userEmail);
+      setEmail(userEmail);
+      const saveError = await saveUserProfile(supabase, userId, userEmail, {});
+      if (saveError) {
+        setError(`Could not save your email to your profile: ${saveError.message}`);
+        return;
+      }
+      setEmailOnFile(userEmail);
+      setEmail(userEmail);
+      setStatus('saved');
+      setNotice(null);
+    };
+
+    void supabase.auth.getSession().then(({ data, error: authError }) => {
+      if (authError) {
+        setError(`Could not check sign-in status: ${authError.message}`);
+        return;
+      }
+      const user = data.session?.user;
+      if (user?.email) void loadEmail(user.id, user.email);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user.email) {
+        window.setTimeout(() => void loadEmail(session.user.id, session.user.email!), 0);
+      } else {
+        setSignedInEmail(null);
+        setEmailOnFile(null);
+        setStatus('idle');
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     if (!email.trim()) {
       setError('An email address is required.');
       return;
@@ -81,16 +115,28 @@ export function OfficialEmailSection() {
       return;
     }
 
-    setStatus('saving');
-    try {
-      localStorage.setItem('mercedonius:officialEmail', email.trim());
-      setEmailOnFile(email.trim());
-      setStatus('saved');
-      setConfirm('');
-    } catch {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
       setStatus('error');
-      setError('Could not save the email address.');
+      setError('Supabase is not configured for this deployment. Your email has not been saved.');
+      return;
     }
+
+    setStatus('saving');
+    setError(null);
+    const { error: authError } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: `${window.location.origin}/my-sky` },
+    });
+    if (authError) {
+      setStatus('error');
+      setError(`Could not send the sign-in link: ${authError.message}`);
+      return;
+    }
+
+    setStatus('awaiting_confirmation');
+    setConfirm('');
+    setNotice('Check your email and open the sign-in link to verify your address and save it to your profile.');
   };
 
   return (
@@ -105,8 +151,8 @@ export function OfficialEmailSection() {
         Official Email Address
       </h2>
       <p style={{ color: '#94a3b8', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-        Add a real, authentic email address for birthday celebration and
-        reminders (Terms §9). Generic or fictitious addresses are not accepted.
+        Add a real email address for birthday reminders. A secure sign-in link
+        will verify the address before it is saved to your private profile.
       </p>
       {emailOnFile && (
         <p style={{ color: '#cbd5e1', fontSize: '0.9rem', marginBottom: '0.75rem' }}>
@@ -114,12 +160,22 @@ export function OfficialEmailSection() {
           <strong style={{ color: '#f0d060' }}>{emailOnFile}</strong>
         </p>
       )}
+      {signedInEmail && (
+        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>
+          Signed in as {signedInEmail}
+        </p>
+      )}
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', maxWidth: 360 }}>
         <input
           type="email"
-          placeholder="you@example.com"
+          placeholder="you@yourdomain.com"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setStatus('idle');
+            setError(null);
+            setNotice(null);
+          }}
           required
           style={{
             width: '100%',
@@ -135,7 +191,12 @@ export function OfficialEmailSection() {
           type="email"
           placeholder="Confirm email address"
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            setStatus('idle');
+            setError(null);
+            setNotice(null);
+          }}
           required
           style={{
             width: '100%',
@@ -149,6 +210,9 @@ export function OfficialEmailSection() {
         />
         {error && (
           <p style={{ color: '#f87171', fontSize: '0.8rem', margin: 0 }}>{error}</p>
+        )}
+        {notice && (
+          <p role="status" style={{ color: '#fbbf24', fontSize: '0.8rem', margin: 0 }}>{notice}</p>
         )}
         <button
           type="submit"
@@ -164,11 +228,11 @@ export function OfficialEmailSection() {
             fontSize: '0.9rem',
           }}
         >
-          {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : 'Save email address'}
+          {status === 'saving' ? 'Sending link…' : status === 'awaiting_confirmation' ? 'Check your email' : status === 'saved' ? 'Verified and saved' : 'Verify and save email'}
         </button>
         {status === 'saved' && (
           <p style={{ color: '#4ade80', fontSize: '0.85rem', margin: 0 }}>
-            Stored for birthday celebration and reminders.
+            Verified and saved to your Supabase profile.
           </p>
         )}
       </form>

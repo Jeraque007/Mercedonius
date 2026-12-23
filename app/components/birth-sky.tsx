@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   calculateBirthSky,
   getSunConstellation,
@@ -11,6 +11,9 @@ import {
 } from '@lib/astronomy';
 import type { BirthSkyResult } from '@lib/astronomy';
 import { useSettings } from './settings-context';
+import { getSupabaseClient } from '@lib/supabase';
+import { saveUserProfile } from '@lib/user-profile';
+import { LocationSearch, type GeocodedPlace } from './location-search';
 import {
   convertGregorianTo13Month,
   formatMercedoniusDate as formatMercedoniusCivilDate,
@@ -43,13 +46,14 @@ interface BirthProfile {
 
 interface BirthSkyFormProps {
   onSubmit: (profile: BirthProfile) => void;
+  initialProfile?: BirthProfile | null;
 }
 
 interface BirthSkyResultsProps {
   profile: Partial<BirthProfile>;
 }
 
-export function BirthSkyForm({ onSubmit }: BirthSkyFormProps) {
+export function BirthSkyForm({ onSubmit, initialProfile = null }: BirthSkyFormProps) {
   // Privacy: the form starts BLANK — no personal birth date/time, location or
   // coordinates are prefilled, and results only appear after an explicit
   // submit of data the user chose to type.
@@ -60,6 +64,16 @@ export function BirthSkyForm({ onSubmit }: BirthSkyFormProps) {
   const [longitude, setLongitude] = useState('');
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialProfile) return;
+    setDate(initialProfile.date.toISOString().slice(0, 10));
+    setTime(`${String(initialProfile.time.getHours()).padStart(2, '0')}:${String(initialProfile.time.getMinutes()).padStart(2, '0')}`);
+    setTimezone(initialProfile.timezone);
+    setLatitude(String(initialProfile.latitude));
+    setLongitude(String(initialProfile.longitude));
+    setLocation(initialProfile.location);
+  }, [initialProfile]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,6 +157,15 @@ export function BirthSkyForm({ onSubmit }: BirthSkyFormProps) {
           />
         </div>
       </div>
+      <LocationSearch
+        onSelect={(place: GeocodedPlace) => {
+          setLocation(place.name);
+          setLatitude(String(place.latitude));
+          setLongitude(String(place.longitude));
+          setTimezone(place.timeZone);
+          setError(null);
+        }}
+      />
       <div className="input-row">
         <div className="input-item">
           <label>Latitude (°)</label>
@@ -287,6 +310,94 @@ export function MySkySection({
   // App-wide preferences (Settings page): observation location + zodiac system.
   const { location, zodiacSystem } = useSettings();
   const [birthProfile, setBirthProfile] = useState<BirthProfile | null>(null);
+  const [profileStatus, setProfileStatus] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    const loadProfile = async (userId: string) => {
+      const { data, error } = await supabase
+        .from('users')
+        .select('birth_date, birth_time, birth_location, birth_timezone, birth_latitude, birth_longitude')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error) {
+        setProfileError(`Could not load saved birth details: ${error.message}`);
+        return;
+      }
+      if (
+        data?.birth_date &&
+        data.birth_time &&
+        data.birth_location &&
+        data.birth_timezone &&
+        data.birth_latitude != null &&
+        data.birth_longitude != null
+      ) {
+        setBirthProfile({
+          date: new Date(`${data.birth_date}T00:00:00Z`),
+          time: new Date(`${data.birth_date}T${data.birth_time}`),
+          timezone: data.birth_timezone,
+          latitude: data.birth_latitude,
+          longitude: data.birth_longitude,
+          location: data.birth_location,
+        });
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        setProfileError(`Could not check sign-in status: ${error.message}`);
+        return;
+      }
+      if (data.session?.user) void loadProfile(data.session.user.id);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        window.setTimeout(() => void loadProfile(session.user.id), 0);
+      } else {
+        setBirthProfile(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const saveBirthProfile = async (profile: BirthProfile) => {
+    setBirthProfile(profile);
+    setProfileError(null);
+    setProfileStatus(null);
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setProfileError('Birth details are not saved: Supabase is not configured for this deployment.');
+      return;
+    }
+
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError) {
+      setProfileError(`Could not verify sign-in: ${authError.message}`);
+      return;
+    }
+    if (!user?.email) {
+      setProfileError('Sign in with the Official Email Address above before saving birth details.');
+      return;
+    }
+
+    const error = await saveUserProfile(supabase, user.id, user.email, {
+      birth_date: profile.date.toISOString().slice(0, 10),
+      birth_time: `${String(profile.time.getHours()).padStart(2, '0')}:${String(profile.time.getMinutes()).padStart(2, '0')}:00`,
+      birth_location: profile.location,
+      birth_timezone: profile.timezone,
+      birth_latitude: profile.latitude,
+      birth_longitude: profile.longitude,
+    });
+    if (error) {
+      setProfileError(`Birth details could not be saved: ${error.message}`);
+      return;
+    }
+    setProfileStatus('Birth details saved to your private profile.');
+  };
 
   // "Tonight's Sky" Sun line honours the selected zodiac system: IAU
   // constellation, tropical sign, or sidereal (Lahiri) sign — all reading the
@@ -310,7 +421,12 @@ export function MySkySection({
       <h3>My Sky</h3>
       <div className="sky-section">
         <h4>My Birth Sky</h4>
-        <BirthSkyForm onSubmit={(profile) => setBirthProfile(profile)} />
+        <p className="status-note">
+          Verify your email above to save birth details securely to your private profile.
+        </p>
+        <BirthSkyForm onSubmit={(profile) => void saveBirthProfile(profile)} initialProfile={birthProfile} />
+        {profileStatus && <p className="status-note">{profileStatus}</p>}
+        {profileError && <p className="location-error">{profileError}</p>}
         {birthProfile && <BirthSkyResults profile={birthProfile} />}
       </div>
       <div className="sky-section">

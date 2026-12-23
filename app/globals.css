@@ -474,6 +474,16 @@ body {
   font-size: 0.9rem;
 }
 .input-item input:focus { outline: none; border-color: var(--gold); }
+.location-search { display: flex; flex-direction: column; gap: 0.4rem; }
+.location-search > label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.location-search > input { width: 100%; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 0.55rem 0.75rem; font-size: 0.9rem; }
+.location-search > input:focus { outline: none; border-color: var(--gold); }
+.location-search-results { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border-light); border-radius: 8px; overflow: hidden; }
+.location-search-results button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; width: 100%; padding: 0.65rem 0.75rem; border: 0; border-bottom: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-primary); text-align: left; cursor: pointer; }
+.location-search-results li:last-child button { border-bottom: 0; }
+.location-search-results button:hover, .location-search-results button:focus-visible { background: rgba(212, 175, 55, 0.12); outline-color: var(--gold); }
+.location-search-results small { color: var(--text-muted); }
+.location-search .location-note a { color: var(--gold-light); }
 .search-btn {
   align-self: flex-start;
   background: var(--gold);
@@ -684,6 +694,183 @@ body {
 
 .day-cell.selected .day-planet {
   opacity: 1;
+}
+
+/* ── Selected calendar date bottom sheet ── */
+.calendar-date-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: rgba(4, 7, 18, 0.58);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+  visibility: hidden;
+}
+
+.calendar-date-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.calendar-date-sheet {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: 0;
+  width: min(100%, 42rem);
+  max-height: 85vh;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--border-light);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--bg-secondary);
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  transform: translate(-50%, 105%);
+  transition: transform 0.3s ease, visibility 0.3s ease;
+  visibility: hidden;
+  outline: none;
+}
+
+.calendar-date-sheet.open {
+  transform: translate(-50%, 0);
+  visibility: visible;
+}
+
+.calendar-date-sheet-handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  flex: 0 0 auto;
+  margin: 0 auto 0.15rem;
+  border-radius: 999px;
+  background: var(--text-muted);
+}
+
+.calendar-date-sheet-close {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.8rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--border-light);
+  border-radius: 50%;
+  background: rgba(10, 10, 18, 0.78);
+  color: var(--text-primary);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.calendar-date-image {
+  min-height: 7rem;
+  max-height: 12.5rem;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+}
+
+.calendar-date-image img {
+  display: block;
+  width: 100%;
+  max-height: 12.5rem;
+  object-fit: cover;
+}
+
+.calendar-date-block {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.calendar-date-number {
+  color: var(--gold);
+  font-family: Georgia, serif;
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.calendar-date-block h2 {
+  color: var(--gold);
+  font-size: 1.1rem;
+}
+
+.calendar-date-block p {
+  color: var(--text-secondary);
+}
+
+.calendar-date-block .calendar-gregorian-date {
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.calendar-weekday-block {
+  display: block;
+}
+
+.calendar-date-block .calendar-weekday-name {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.calendar-date-block .calendar-weekday-origin {
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.calendar-weekday-origin strong {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.calendar-symbolism-block {
+  justify-content: space-between;
+}
+
+.calendar-symbolism-block p {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.calendar-symbolism-block p span {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.calendar-symbolism-block p strong {
+  color: var(--gold);
+  font-size: 0.95rem;
+}
+
+.calendar-symbolism-note {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-date-backdrop,
+  .calendar-date-sheet {
+    transition-duration: 0.01ms;
+  }
 }
 
 /* ── Weekday reference (planets, origins, chakras) ── */
@@ -957,8 +1144,8 @@ body {
 /* Invisible hotspots over the baked rim labels — gold glow on hover/active */
 .dial-hotspot {
   position: absolute;
-  width: 15%;
-  height: 7%;
+  width: 17%;
+  height: 5.5%;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 999px;
@@ -966,6 +1153,26 @@ body {
   cursor: pointer;
   z-index: 20;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.dial-hotspot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  transform: translate(-50%, -50%);
+  border-radius: inherit;
+}
+
+@media (pointer: coarse) {
+  .dial-hotspot::after {
+    width: calc(100% + 16px);
+    height: calc(100% + 16px);
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .dial-hotspot:hover {
@@ -986,6 +1193,54 @@ body {
 .dial-hotspot:focus-visible {
   outline: 2px solid #fbbf24;
   outline-offset: 2px;
+}
+
+.sundial-interaction-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  width: fit-content;
+  max-width: calc(100% - 1rem);
+  margin: 0.25rem auto 1rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.06);
+  color: #d7c58e;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.sundial-interaction-tip > span {
+  color: #d4af37;
+}
+
+.sundial-interaction-tip p {
+  margin: 0;
+}
+
+.sundial-tip-dismiss {
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  background: transparent;
+  color: #f0d060;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sundial-tip-dismiss:hover {
+  color: #fff1b8;
+  text-decoration: underline;
+}
+
+.sundial-tip-dismiss:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* Live data panel over the central triangle (all-seeing eye) */

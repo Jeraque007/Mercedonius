@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'crypto';
+
 /**
  * PayFast payment integration for Mercedonius (Next.js).
  *
@@ -7,8 +9,10 @@
 
 const PAYFAST_SANDBOX = process.env.PAYFAST_SANDBOX === 'true';
 
-const PAYFAST_SANDBOX_MERCHANT_ID = process.env.PAYFAST_SANDBOX_MERCHANT_ID || '10036507';
-const PAYFAST_SANDBOX_MERCHANT_KEY = process.env.PAYFAST_SANDBOX_MERCHANT_KEY || '7zwxmbbv6nbz1';
+const PAYFAST_SANDBOX_MERCHANT_ID =
+  process.env.PAYFAST_SANDBOX_MERCHANT_ID || process.env.PAYFAST_MERCHANT_ID || '10036507';
+const PAYFAST_SANDBOX_MERCHANT_KEY =
+  process.env.PAYFAST_SANDBOX_MERCHANT_KEY || process.env.PAYFAST_MERCHANT_KEY || '7zwxmbbv6nbz1';
 const PAYFAST_SANDBOX_URL = process.env.PAYFAST_SANDBOX_URL || 'https://sandbox.payfast.co.za/eng/process';
 const PAYFAST_SANDBOX_VALIDATE_URL =
   process.env.PAYFAST_SANDBOX_VALIDATE_URL || 'https://sandbox.payfast.co.za/eng/query/validate';
@@ -20,8 +24,14 @@ const PAYFAST_MERCHANT_KEY = PAYFAST_SANDBOX
   ? PAYFAST_SANDBOX_MERCHANT_KEY
   : (process.env.PAYFAST_MERCHANT_KEY || 'eki2ah3zqprwe');
 const PAYFAST_PASSPHRASE = PAYFAST_SANDBOX
-  ? (process.env.PAYFAST_SANDBOX_SALT_PASSPHRASE || '963hlvbsbtest')
-  : (process.env.PAYFAST_SECURITY_PASSPHRASE || ',Usiness-ynergy/octor75');
+  ? (
+    process.env.PAYFAST_SANDBOX_SALT_PASSPHRASE
+    || process.env.PAYFAST_SANDBOX_PASSPHRASE
+    || process.env.PAYFAST_PASSPHRASE
+    || process.env.PAYFAST_SECURITY_PASSPHRASE
+    || '963hlvbsbtest'
+  )
+  : (process.env.PAYFAST_SECURITY_PASSPHRASE || process.env.PAYFAST_PASSPHRASE || ',Usiness-ynergy/octor75');
 const PAYFAST_GATEWAY_URL = PAYFAST_SANDBOX
   ? PAYFAST_SANDBOX_URL
   : (process.env.PAYFAST_URL || 'https://my.payfast.io');
@@ -43,7 +53,7 @@ const PRICE_ANNUAL_USD = 39.99;
 const DEFAULT_EXCHANGE_RATE = 19.10; // USD -> ZAR fallback
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-function pfEncode(str: string): string {
+export function pfEncode(str: string): string {
   return encodeURIComponent(String(str).trim())
     .replace(/%20/g, '+')
     .replace(/!/g, '%21')
@@ -53,9 +63,36 @@ function pfEncode(str: string): string {
     .replace(/\*/g, '%2A')
     .replace(/\$/g, '%24')
     .replace(/~/g, '%7E')
-    .replace(/,/g, '%2C')
-    // PHP urlencode() does NOT encode '/' — leave it as-is to match PayFast
-    .replace(/%2F/g, '/');
+    .replace(/,/g, '%2C');
+}
+
+export function generatePayFastSignature(
+  fields: Record<string, string>,
+  passphrase = PAYFAST_PASSPHRASE,
+): string {
+  const signatureInputs = Object.entries(fields)
+    .filter(([key, value]) => key !== 'signature' && value !== '')
+    .map(([key, value]) => `${key}=${pfEncode(value)}`)
+    .join('&');
+  const stringToHash = passphrase
+    ? `${signatureInputs}&passphrase=${pfEncode(passphrase)}`
+    : signatureInputs;
+  return createHash('md5').update(stringToHash).digest('hex');
+}
+
+export function verifyPayFastSignature(fields: Record<string, string>, passphrase = PAYFAST_PASSPHRASE): boolean {
+  const providedSignature = fields.signature;
+  if (!providedSignature || !/^[a-f\d]{32}$/i.test(providedSignature)) return false;
+
+  const expectedSignature = generatePayFastSignature(fields, passphrase);
+  return timingSafeEqual(
+    Buffer.from(providedSignature.toLowerCase(), 'hex'),
+    Buffer.from(expectedSignature, 'hex'),
+  );
+}
+
+export function parsePayFastParams(rawBody: string): Record<string, string> {
+  return Object.fromEntries(new URLSearchParams(rawBody));
 }
 
 let cachedExchangeRate: number | null = null;
@@ -152,18 +189,7 @@ export async function buildPayFastFields({
     custom_str1: String(planId).trim(),
   };
 
-  const sigInputs = Object.keys(sigFields)
-    .sort()
-    .filter((k) => sigFields[k] !== '')
-    .map((k) => k + '=' + pfEncode(sigFields[k]))
-    .join('&');
-
-  const stringToHash = PAYFAST_PASSPHRASE
-    ? sigInputs + '&passphrase=' + pfEncode(PAYFAST_PASSPHRASE)
-    : sigInputs;
-
-  const crypto = await import('crypto');
-  const signature = crypto.createHash('md5').update(stringToHash).digest('hex');
+  const signature = generatePayFastSignature(sigFields);
 
   const fields: Record<string, string> = {
     ...sigFields,

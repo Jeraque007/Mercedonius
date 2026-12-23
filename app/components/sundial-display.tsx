@@ -9,7 +9,7 @@
  * (Dual View / 13-Month / Gregorian) — it reports what the user is viewing.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   convertGregorianTo13Month,
   formatDateForDisplay,
@@ -23,7 +23,7 @@ import {
   getMoonIlluminationForDate,
   getMoonAgeForDate,
   getEclipsesForYear,
-  getSunTropicalSign,
+  getSunTropicalSignForUtcDay,
   getMoonTropicalSign,
 } from '@lib/calendar-service';
 import { getWeekdayReferenceForDate, PLANET_GLYPHS } from '@data/astrology';
@@ -44,42 +44,26 @@ interface DialButton {
   /** Emoji marker for the centre panel title */
   icon: string;
   label: string;
-  /** Angle clockwise from top (12 o'clock), matching the baked rim labels */
-  angleDeg: number;
-  /** Radial position of the label, as a percentage of the dial (centre = 50%) */
-  radiusPct: number;
-  /** Upright rotation of the hotspot pill to follow the rim text */
-  rotDeg: number;
+  /** Label center as percentages of the 550px dial image. */
+  cxPct: number;
+  cyPct: number;
+  /** Align the uniform pill with the painted rim label. */
+  rotationDeg: number;
 }
 
 /**
- * Rim buttons calibrated to sundial-labels.png (550×550). The label band is
- * hand-drawn — NOT a perfect circle at exact 45° steps — so each button uses
- * the PIXEL-MEASURED centroid (angle + radius) of its baked label word: the
- * bright gold-text centroid within r 180–232 px around each nominal angle.
- * Measured: Frequency 0.1°/38.27%, Calendar 43.5°/37.45%, Planetary 88.8°/38.27%,
- * Lunar 136.7°/38.36%, Zodiac 180.7°/38.36%, Seasonal 223.0°/37.91%,
- * Eclipse 269.4°/36.91%, Chakra 314.1°/37.36%.
- * rotDeg keeps each pill within ±90° of tangent: a≤90→a, 90<a≤270→a−180, a>270→a−360.
+ * Uniform pill hotspots follow the label centers and angles in sundial-labels.png.
  */
 const DIAL_BUTTONS: DialButton[] = [
-  { id: 'frequency', icon: '🎵', label: 'Frequency', angleDeg: 0.1, radiusPct: 38.27, rotDeg: 0.1 },
-  { id: 'calendar', icon: '📅', label: 'Calendar', angleDeg: 43.5, radiusPct: 37.45, rotDeg: 43.5 },
-  { id: 'planetary', icon: '🪐', label: 'Planetary', angleDeg: 88.8, radiusPct: 38.27, rotDeg: 88.8 },
-  { id: 'lunar', icon: '🌙', label: 'Lunar', angleDeg: 136.7, radiusPct: 38.36, rotDeg: -43.3 },
-  { id: 'zodiac', icon: '♈', label: 'Zodiac', angleDeg: 180.7, radiusPct: 38.36, rotDeg: 0.7 },
-  { id: 'seasonal', icon: '🌿', label: 'Seasonal', angleDeg: 223.0, radiusPct: 37.91, rotDeg: 43.0 },
-  { id: 'eclipse', icon: '🌑', label: 'Eclipse', angleDeg: 269.4, radiusPct: 36.91, rotDeg: -90.6 },
-  { id: 'chakra', icon: '🔯', label: 'Chakra', angleDeg: 314.1, radiusPct: 37.36, rotDeg: -45.9 },
+  { id: 'frequency', icon: '🎵', label: 'Frequency', cxPct: 50.18, cyPct: 12.64, rotationDeg: 0.1 },
+  { id: 'calendar', icon: '📅', label: 'Calendar', cxPct: 77.18, cyPct: 25.45, rotationDeg: 43.5 },
+  { id: 'planetary', icon: '🪐', label: 'Planetary', cxPct: 86.73, cyPct: 52.91, rotationDeg: 88.8 },
+  { id: 'lunar', icon: '🌙', label: 'Lunar', cxPct: 75.18, cyPct: 70, rotationDeg: -43.3 },
+  { id: 'zodiac', icon: '♈', label: 'Zodiac', cxPct: 53.27, cyPct: 84.18, rotationDeg: 0 },
+  { id: 'seasonal', icon: '🌿', label: 'Seasonal', cxPct: 22, cyPct: 70.36, rotationDeg: 43 },
+  { id: 'eclipse', icon: '🌑', label: 'Eclipse', cxPct: 14.09, cyPct: 44.18, rotationDeg: -90.6 },
+  { id: 'chakra', icon: '🔯', label: 'Chakra', cxPct: 24.64, cyPct: 22.09, rotationDeg: -45.9 },
 ];
-
-function rimPosition(btn: Pick<DialButton, 'angleDeg' | 'radiusPct'>): { left: string; top: string } {
-  const rad = (btn.angleDeg * Math.PI) / 180;
-  return {
-    left: `${(50 + btn.radiusPct * Math.sin(rad)).toFixed(2)}%`,
-    top: `${(50 - btn.radiusPct * Math.cos(rad)).toFixed(2)}%`,
-  };
-}
 
 interface DialPanelData {
   icon: string;
@@ -104,6 +88,11 @@ interface SundialDisplayProps {
 
 export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZone = null }: SundialDisplayProps) {
   const [activeSection, setActiveSection] = useState<string>('calendar');
+  const [showDialTip, setShowDialTip] = useState(true);
+
+  useEffect(() => {
+    setActiveSection('calendar');
+  }, [viewMode]);
 
   // Seasons are hemisphere-dependent: the engine computes astronomical
   // (northern-convention) instants; south of the equator the NAMES flip
@@ -114,7 +103,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
     latitude != null ? latitude < 0 : timeZone != null ? isLikelySouthernTimeZone(timeZone) : false;
 
   // ── Live, engine-derived data for the selected date ──────────────────────
-  const dayAstronomy = useMemo(() => getCalendarDayWithAstronomy(selectedDate), [selectedDate]);
+  const dayAstronomy = useMemo(
+    () => getCalendarDayWithAstronomy(selectedDate, timeZone ?? undefined),
+    [selectedDate, timeZone]
+  );
   const planetaryDay = useMemo(() => getWeekdayReferenceForDate(selectedDate), [selectedDate]);
   const traditionalSign = useMemo(() => getTraditionalZodiacSign(selectedDate), [selectedDate]);
 
@@ -167,7 +159,7 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
     //    month name the user selected, not the calendrical equivalent.
     const astroDay = getCalendarDayWithAstronomy(astroDate);
     const sunConst = astroDay.sunConstellation;
-    const sunTropical = getSunTropicalSign(astroDate);
+    const sunTropical = getSunTropicalSignForUtcDay(selectedDate);
     const moonTropical = getMoonTropicalSign(astroDate);
     const moonPhase = astroDay.moonPhase;
     const sunConstText = `${sunConst.icon} ${sunConst.name}${sunConst.isNearBoundary ? ' (near boundary)' : ''}`;
@@ -236,7 +228,7 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         rows: [
           ['Sun constellation (IAU)', sunConstText],
           ['Sun sign (tropical)', `${sunTropical.icon} ${sunTropical.name}`],
-          ['Longitude', `λ ${astroDay.sun.eclipticLongitudeDeg.toFixed(1)}°`],
+          ['Longitude (UTC day-end)', `λ ${sunTropical.eclipticLongitudeDeg.toFixed(1)}°`],
           ['Traditional sign', traditionalSign.sign],
         ],
       },
@@ -313,6 +305,7 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
   const panel = panels[activeSection];
 
   return (
+    <>
     <section className="sundial-dial-page">
       {/* Ornate gold dial with baked rim labels — the buttons illustrated */}
       <img
@@ -323,17 +316,19 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
 
       {/* Invisible live hotspots exactly over the baked rim labels */}
       {DIAL_BUTTONS.map((btn) => {
-        const pos = rimPosition(btn);
         return (
           <button
             key={btn.id}
             type="button"
             className="dial-hotspot"
-            onClick={() => setActiveSection(btn.id)}
+            onClick={() => {
+              setActiveSection(btn.id);
+              setShowDialTip(false);
+            }}
             style={{
-              left: pos.left,
-              top: pos.top,
-              transform: `translate(-50%, -50%) rotate(${btn.rotDeg}deg)`,
+              left: `${btn.cxPct}%`,
+              top: `${btn.cyPct}%`,
+              transform: `translate(-50%, -50%) rotate(${btn.rotationDeg}deg)`,
             }}
             aria-label={btn.label}
             title={btn.label}
@@ -367,5 +362,20 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         </div>
       )}
     </section>
+    {showDialTip && (
+      <aside className="sundial-interaction-tip" role="note">
+        <span aria-hidden="true">✦</span>
+        <p>Tap any gold label to reveal that section’s live data in the centre.</p>
+        <button
+          type="button"
+          className="sundial-tip-dismiss"
+          onClick={() => setShowDialTip(false)}
+          aria-label="Dismiss sundial tip"
+        >
+          Got it
+        </button>
+      </aside>
+    )}
+    </>
   );
 }

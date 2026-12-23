@@ -8,15 +8,24 @@ import type { ViewMode, ZodiacSystem } from '../components/settings-context';
 
 export default function SettingsPage(): JSX.Element {
   const router = useRouter();
-  const { location, setLocation, viewMode, setViewMode, zodiacSystem, setZodiacSystem } =
+  const {
+    location,
+    setLocation,
+    locationStatus,
+    locationNotice,
+    viewMode,
+    setViewMode,
+    zodiacSystem,
+    setZodiacSystem,
+  } =
     useSettings();
 
-  const goBack = () => router.push('/calendar');
+  const goBack = () => router.push('/my-sky');
 
   const VIEW_MODES: Array<{ value: ViewMode; label: string }> = [
-    { value: 'dual', label: 'Dual (13-Month + Gregorian)' },
+    { value: 'dual', label: 'Dual (Mercedonius + Gregorian)' },
     { value: 'gregorian', label: 'Gregorian Only' },
-    { value: 'mercedonius', label: '13-Month Only' },
+    { value: 'mercedonius', label: 'Mercedonius Only' },
   ];
 
   const ZODIAC_SYSTEMS: Array<{ value: ZodiacSystem; label: string }> = [
@@ -42,8 +51,17 @@ export default function SettingsPage(): JSX.Element {
       <section style={{ marginBottom: '2rem' }}>
         <h2 style={{ color: '#fbbf24', marginBottom: '1rem' }}>Location</h2>
         <p style={{ color: '#94a3b8', marginBottom: '1rem' }}>
-          Choose your observation location. The time zone drives civil-date boundaries and local clock
-          display; the coordinates drive rise/set and sky visibility.
+          The app requests your device location automatically. Coordinates are used for local sky
+          calculations; the device time zone is used for dates and local time.
+        </p>
+        <p role="status" style={{ color: '#94a3b8', marginBottom: '1rem' }}>
+          {locationStatus === 'detecting'
+            ? 'Checking device location…'
+            : locationStatus === 'automatic'
+              ? `Using device location (${location.latitude?.toFixed(4)}, ${location.longitude?.toFixed(4)}) · ${location.timeZone}`
+              : locationStatus === 'selected'
+                ? `Using ${location.name} · ${location.timeZone}`
+                : locationNotice ?? `Using device time zone ${location.timeZone}; coordinates are not available.`}
         </p>
         <LocationPicker location={location} onChange={setLocation} />
       </section>
@@ -110,7 +128,7 @@ export default function SettingsPage(): JSX.Element {
       </section>
 
       <div style={{ marginTop: '2rem', paddingTop: '1rem', borderTop: '1px solid #334155', color: '#94a3b8', fontSize: '0.875rem' }}>
-        <p>Preferences apply across all pages in this session and reset on reload.</p>
+        <p>Calendar and zodiac preferences apply across pages in this session and reset on reload.</p>
       </div>
     </div>
   );

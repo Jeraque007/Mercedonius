@@ -23,7 +23,12 @@
  * UTC instants; only civil-date derivation and display consult the zone.
  */
 
-import { gregorianToJDN, jdnToGregorian, type GregorianDate } from './mercedonius/engine';
+import {
+  gregorianToJDN,
+  isValidGregorianDate,
+  jdnToGregorian,
+  type GregorianDate,
+} from './mercedonius/engine';
 
 const CIVIL_DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
 
@@ -76,6 +81,56 @@ export function utcCivilDate(instant: Date): GregorianDate {
     month: instant.getUTCMonth() + 1,
     day: instant.getUTCDate(),
   };
+}
+
+/**
+ * Create an instant whose civil date is the requested date in both the
+ * device zone and UTC. This lets calendar selections pass through APIs that
+ * use either date policy without shifting to an adjacent day.
+ */
+export function calendarDateInstant(civilDate: GregorianDate, timeZone?: string): Date {
+  if (!isValidGregorianDate(civilDate)) {
+    throw new RangeError(
+      `calendarDateInstant: invalid Gregorian date ${civilDate.year}-${civilDate.month}-${civilDate.day}`
+    );
+  }
+  const midday = zonedCivilToInstant(civilDate, 12, 0, timeZone);
+  const offsetMinutes = zoneOffsetMs(midday, timeZone) / 60_000;
+  const localMinute = Math.round(12 * 60 - offsetMinutes / 2);
+  const candidate = zonedCivilToInstant(
+    civilDate,
+    Math.floor(localMinute / 60),
+    localMinute % 60,
+    timeZone
+  );
+  if (
+    sameCivilDate(localCivilDate(candidate, timeZone), civilDate) &&
+    sameCivilDate(utcCivilDate(candidate), civilDate)
+  ) {
+    return candidate;
+  }
+
+  for (let minuteOfDay = 0; minuteOfDay < 24 * 60; minuteOfDay += 30) {
+    const instant = zonedCivilToInstant(
+      civilDate,
+      Math.floor(minuteOfDay / 60),
+      minuteOfDay % 60,
+      timeZone
+    );
+    if (
+      sameCivilDate(localCivilDate(instant, timeZone), civilDate) &&
+      sameCivilDate(utcCivilDate(instant), civilDate)
+    ) {
+      return instant;
+    }
+  }
+  throw new RangeError(
+    `calendarDateInstant: ${civilDate.year}-${civilDate.month}-${civilDate.day} cannot be represented in both ${timeZone ?? 'device'} time and UTC`
+  );
+}
+
+function sameCivilDate(left: GregorianDate, right: GregorianDate): boolean {
+  return left.year === right.year && left.month === right.month && left.day === right.day;
 }
 
 /**

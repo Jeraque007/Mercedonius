@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getSunConstellation } from '../lib/astronomy/sun';
+import { getSunConstellation, getSunTropicalSignForUtcDay } from '../lib/astronomy/sun';
 import { getMoonPhase } from '../lib/astronomy/moon';
 
 const utc = (iso: string) => new Date(iso);
@@ -40,6 +40,30 @@ test('Sun constellation follows real IAU ecliptic bands (13 constellations)', ()
       expected,
       `${iso}: expected ${expected}, got ${constellationResult.name} (λ=${constellationResult.eclipticLongitudeDeg.toFixed(1)}°)`,
     );
+  }
+});
+
+test('calendar tropical signs match the workbook UTC-day boundary convention', () => {
+  const cases: Array<[string, string, string]> = [
+    ['2027-03-20T00:00:00Z', '♈', 'Aries'],
+    ['2027-04-19T12:00:00Z', '♈', 'Aries'],
+    ['2027-04-20T12:00:00Z', '♉', 'Taurus'],
+    ['2027-06-20T12:00:00Z', '♊', 'Gemini'],
+    ['2027-06-21T12:00:00Z', '♋', 'Cancer'],
+    ['2027-09-22T12:00:00Z', '♍', 'Virgo'],
+    ['2027-09-23T12:00:00Z', '♎', 'Libra'],
+    ['2027-12-21T12:00:00Z', '♐', 'Sagittarius'],
+    ['2027-12-22T12:00:00Z', '♑', 'Capricorn'],
+    ['2028-01-19T12:00:00Z', '♑', 'Capricorn'],
+    ['2028-01-20T12:00:00Z', '♒', 'Aquarius'],
+    ['2028-02-18T12:00:00Z', '♒', 'Aquarius'],
+    ['2028-02-19T12:00:00Z', '♓', 'Pisces'],
+  ];
+
+  for (const [iso, icon, name] of cases) {
+    const sign = getSunTropicalSignForUtcDay(utc(iso));
+    assert.equal(sign.icon, icon, `${iso}: icon`);
+    assert.equal(sign.name, name, `${iso}: name`);
   }
 });
 

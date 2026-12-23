@@ -5,6 +5,7 @@ import { convertGregorianTo13Month, getMercedoniusMonthLabel, getSpecialDayName 
 import { mercedoniusToGregorian, weekdayOfGregorian } from '@lib/mercedonius/engine';
 import { MONTH_ART } from '@lib/month-art';
 import { GREG_MONTHS } from '@lib/month-config';
+import { calendarDateInstant } from '@lib/time-policy';
 import { PLANET_GLYPHS } from '@data/astrology';
 import { ProvenanceBadge } from './provenance-badge';
 
@@ -17,6 +18,10 @@ interface MonthGridProps {
   selected: Date;
   /** Called when a day cell (or nav button) is clicked */
   onSelect: (d: Date) => void;
+  /** Called only when a day cell is clicked, not for month navigation. */
+  onDaySelect?: (d: Date, trigger: HTMLButtonElement) => void;
+  /** Whether the selected day currently has its details sheet open */
+  dateDetailsOpen?: boolean;
   /** Called when the month backdrop artwork is clicked (full-image view) */
   onImageClick?: (src: string, alt: string) => void;
 }
@@ -37,7 +42,7 @@ const PLANET_BY_WEEKDAY = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus',
  * derived from the month's start JDN, clickable days resolved through the
  * inverse conversion — never Gregorian month renaming (Point 2).
  */
-export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onSelect, onImageClick }: MonthGridProps) {
+export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onSelect, onDaySelect, dateDetailsOpen = false, onImageClick }: MonthGridProps) {
   const isGreg = calendar === 'gregorian';
   const today = new Date();
 
@@ -93,11 +98,11 @@ export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onS
     let cellDate: Date;
     let weekday: number;
     if (isGreg) {
-      cellDate = new Date(year, monthIndex, d);
+      cellDate = calendarDateInstant({ year, month: monthIndex + 1, day: d });
       weekday = cellDate.getDay();
     } else {
       const g = mercedoniusToGregorian({ year: mer.year, month: merMonth, day: d });
-      cellDate = new Date(g.year, g.month - 1, g.day);
+      cellDate = calendarDateInstant(g);
       weekday = weekdayOfGregorian(g);
     }
     const isSelected = isGreg
@@ -118,8 +123,16 @@ export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onS
         key={d}
         type="button"
         className={`day-cell${isSelected ? ' selected' : ''}${isToday ? ' today' : ''}`}
-        onClick={() => onSelect(cellDate)}
+        onClick={(event) => {
+          if (onDaySelect) {
+            onDaySelect(cellDate, event.currentTarget);
+          } else {
+            onSelect(cellDate);
+          }
+        }}
         aria-label={`${title} day ${d}`}
+        aria-haspopup={onDaySelect ? 'dialog' : undefined}
+        aria-expanded={onDaySelect && isSelected ? dateDetailsOpen : undefined}
       >
         <span className="day-number">{d}</span>
         {!isGreg && <span className="day-planet">{glyph}</span>}
@@ -132,7 +145,13 @@ export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onS
     if (isGreg) {
       const target = new Date(year, monthIndex + delta, 1);
       const targetDays = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-      onSelect(new Date(target.getFullYear(), target.getMonth(), Math.min(selected.getDate(), targetDays)));
+      onSelect(
+        calendarDateInstant({
+          year: target.getFullYear(),
+          month: target.getMonth() + 1,
+          day: Math.min(selected.getDate(), targetDays),
+        })
+      );
       return;
     }
     // Mercedonius months wrap 1..13 within the Mercedonius year.
@@ -147,7 +166,7 @@ export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onS
     }
     const day = Math.min(merSelected.day, 28);
     const g = mercedoniusToGregorian({ year: y, month: m, day });
-    onSelect(new Date(g.year, g.month - 1, g.day));
+    onSelect(calendarDateInstant(g));
   };
 
   return (
@@ -169,8 +188,6 @@ export const MonthGrid = memo(function MonthGrid({ date, calendar, selected, onS
         >
           <img src={backdropSrc} alt={`Backdrop artwork for ${title}`} />
           <span className="backdrop-caption">
-            <ProvenanceBadge kind="illustrative" compact /> Backdrop artwork — decorative
-            illustration, not data.
           </span>
         </div>
       )}

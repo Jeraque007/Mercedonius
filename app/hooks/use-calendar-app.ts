@@ -24,14 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localCivilDate, zonedCivilToInstant } from '@lib/time-policy';
 import { gregorianToJDN, jdnToGregorian, type GregorianDate } from '@lib/mercedonius/engine';
 import type { AppLocation } from '@lib/local-sky';
-
-/** Default observation location — explicit and labelled, not hidden. */
-export const DEFAULT_LOCATION: AppLocation = {
-  name: 'Germiston, South Africa (default)',
-  latitude: -26.1556,
-  longitude: 28.2228,
-  timeZone: 'Africa/Johannesburg',
-};
+import { detectDeviceLocation, getTimezoneOnlyLocation } from '../lib/device-location';
 
 /** Selection: follow the live moment, or a fixed (user-picked) instant. */
 export type Selection = { kind: 'live' } | { kind: 'fixed'; instant: Date };
@@ -56,7 +49,8 @@ export function useCalendarApp() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [selection, setSelection] = useState<Selection>({ kind: 'live' });
   const [viewMode, setViewMode] = useState<ViewMode>('dual');
-  const [location, setLocation] = useState<AppLocation>(DEFAULT_LOCATION);
+  const [location, setLocation] = useState<AppLocation>(() => getTimezoneOnlyLocation('UTC'));
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<Preferences>({ hour12: true });
   const [showDayDetail, setShowDayDetail] = useState(false);
 
@@ -65,6 +59,28 @@ export function useCalendarApp() {
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLocation(getTimezoneOnlyLocation());
+    void detectDeviceLocation().then(
+      (detectedLocation) => {
+        if (active) {
+          setLocation(detectedLocation);
+          setLocationNotice(null);
+        }
+      },
+      (error: unknown) => {
+        if (active) {
+          const reason = error instanceof Error ? error.message : 'Device location could not be determined.';
+          setLocationNotice(`${reason} The device time zone is active; coordinates are unavailable.`);
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isLive = selection.kind === 'live';
@@ -132,6 +148,7 @@ export function useCalendarApp() {
     setViewMode,
     location,
     setLocation,
+    locationNotice,
     preferences,
     toggleHour12,
     showDayDetail,

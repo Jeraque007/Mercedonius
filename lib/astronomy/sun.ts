@@ -178,6 +178,43 @@ export function getSunTropicalSign(date: Date): {
 }
 
 /**
+ * Tropical zodiac sign for the Sun at the end of the given UTC calendar day.
+ * The apparent longitude and UTC-day convention match the calendar workbook.
+ */
+export function getSunTropicalSignForUtcDay(date: Date): {
+  name: string;
+  icon: string;
+  latin: string;
+  eclipticLongitudeDeg: number;
+} {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    throw new RangeError('getSunTropicalSignForUtcDay: expected a valid Date');
+  }
+
+  const utcDayEnd = new Date(date.getTime());
+  utcDayEnd.setUTCHours(23, 59, 59, 0);
+  const jd = utcDayEnd.getTime() / 86400000 + 2440587.5;
+  const ecliptic = calcSunEcliptic(jd);
+  const omega = 125.04 - 1934.136 * ecliptic.jdCentury;
+  const longitude = normalizeDegrees(
+    ecliptic.longitudeDeg -
+      0.00569 -
+      0.00478 * Math.sin(deg2rad(omega))
+  );
+  let sign = TROPICAL_SIGN_BOUNDARIES[0];
+  for (const boundary of TROPICAL_SIGN_BOUNDARIES) {
+    if (longitude >= boundary.fromDeg) sign = boundary;
+  }
+
+  return {
+    name: sign.name,
+    icon: sign.icon,
+    latin: sign.latin,
+    eclipticLongitudeDeg: longitude,
+  };
+}
+
+/**
  * Tropical (astrological) zodiac sign for the Moon on a given date.
  */
 export function getMoonTropicalSign(date: Date): {

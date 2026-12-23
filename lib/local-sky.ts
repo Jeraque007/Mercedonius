@@ -22,8 +22,8 @@ import type { DataProvenance } from './provenance';
 export interface AppLocation {
   /** Human-readable label, e.g. "Germiston, South Africa". */
   name: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   /** IANA zone used for civil dates and local wall-clock display. */
   timeZone: string;
 }
@@ -64,6 +64,9 @@ export function getEventVisibility(
   location: AppLocation,
   body: BodyKindOfEvent
 ): string | null {
+  if (location.latitude === null || location.longitude === null) {
+    throw new RangeError('getEventVisibility: coordinates are required for sky visibility');
+  }
   const sunAlt = bodyAltitudeDeg(instant, location.latitude, location.longitude, 'sun');
   const sunUp = sunAlt > SUN_RISE_SET_THRESHOLD_DEG;
   const daylight = sunUp
@@ -100,6 +103,9 @@ export function getLocalSky(
   location: AppLocation,
   eventProvenance?: (type: string) => DataProvenance
 ): LocalSky {
+  if (location.latitude === null || location.longitude === null) {
+    throw new RangeError('getLocalSky: coordinates are required for local sky calculations');
+  }
   const dayStart = startOfDayInstant(civilDate, location.timeZone);
   const dayEnd = endOfDayInstant(civilDate, location.timeZone);
 

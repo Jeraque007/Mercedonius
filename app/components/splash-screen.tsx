@@ -362,16 +362,10 @@ export function SplashScreen() {
           </button>
         </div>
 
-        {/* ── Dedicated secure payment trust badge (clickable, styled like PaymentScreen) ── */}
-        <button
-          type="button"
+        {/* Payment security information; the plan buttons above start checkout. */}
+        <div
           className="splash-secure-pay-btn"
-          disabled={paySubmitting}
-          onClick={() => {
-            const plan = payingPlan || 'monthly';
-            initiatePayment(plan as 'monthly' | 'annual');
-          }}
-          aria-label="Proceed to secure payment"
+          aria-label="Payment security information"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -382,26 +376,10 @@ export function SplashScreen() {
             borderRadius: '12px',
             background: 'linear-gradient(135deg, rgba(212,175,55,0.1), rgba(212,175,55,0.03))',
             color: '#fff',
-            cursor: paySubmitting ? 'not-allowed' : 'pointer',
-            transition: 'all 0.3s ease',
+            cursor: 'default',
             width: '100%',
             maxWidth: '320px',
-            opacity: paySubmitting ? 0.6 : 1,
             textAlign: 'center',
-          }}
-          onMouseEnter={(e) => {
-            if (paySubmitting) return;
-            const t = e.target as HTMLButtonElement;
-            t.style.borderColor = 'rgba(212,175,55,0.5)';
-            t.style.background = 'linear-gradient(135deg, rgba(212,175,55,0.2), rgba(212,175,55,0.08))';
-            t.style.boxShadow = '0 0 30px rgba(212,175,55,0.4)';
-          }}
-          onMouseLeave={(e) => {
-            if (paySubmitting) return;
-            const t = e.target as HTMLButtonElement;
-            t.style.borderColor = 'rgba(212,175,55,0.25)';
-            t.style.background = 'linear-gradient(135deg, rgba(212,175,55,0.1), rgba(212,175,55,0.03))';
-            t.style.boxShadow = 'none';
           }}
         >
           <div className="flex items-center justify-center gap-2 mb-1">
@@ -470,12 +448,7 @@ export function SplashScreen() {
           >
             PCI-DSS Compliant • 256-bit SSL Encryption
           </p>
-          {paySubmitting && (
-            <span style={{ fontSize: '0.8rem', color: '#D4AF37', marginTop: '0.5rem' }}>
-              Processing…
-            </span>
-          )}
-        </button>
+        </div>
         {payError && (
           <p style={{
             color: '#f87171',

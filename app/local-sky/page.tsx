@@ -24,7 +24,12 @@ export default function LocalSkyPage(): JSX.Element {
     [selectedDate]
   );
 
-  const sky = useMemo(() => getLocalSky(civilDate, location), [civilDate, location]);
+  const sky = useMemo(
+    () => location.latitude !== null && location.longitude !== null
+      ? getLocalSky(civilDate, location)
+      : null,
+    [civilDate, location]
+  );
 
   const goBack = () => router.push('/zodiac-ring');
   const goNext = () => router.push('/my-sky');
@@ -77,7 +82,20 @@ export default function LocalSkyPage(): JSX.Element {
         </p>
       </header>
 
-      <LocalSkyPanel sky={sky} hour12={hour12} />
+      {sky ? (
+        <LocalSkyPanel sky={sky} hour12={hour12} />
+      ) : (
+        <section className="local-sky-panel" role="status">
+          <h3>Location coordinates are needed for local sky calculations</h3>
+          <p>
+            The device time zone is active, but it does not identify a location precisely enough
+            to calculate sunrise, sunset, moonrise, or moonset.
+          </p>
+          <button type="button" className="nav-btn" onClick={() => router.push('/settings')}>
+            Set location
+          </button>
+        </section>
+      )}
 
       <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
         <label style={{ color: '#94a3b8', fontSize: '0.875rem' }}>Time format:</label>

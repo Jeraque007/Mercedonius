@@ -1,6 +1,6 @@
 'use client';
 
-import { getSunConstellation, getTraditionalZodiacSign, getSunTropicalSign } from '@lib/calendar-service';
+import { getSunConstellation, getTraditionalZodiacSign, getSunTropicalSignForUtcDay } from '@lib/calendar-service';
 import type { ConstellationResult } from '@lib/astronomy';
 import { getSiderealSign } from '@lib/astronomy';
 import { useSettings } from './settings-context';
@@ -36,7 +36,7 @@ export function ComparisonPanel({ selectedDate }: ComparisonPanelProps) {
   const sunConstellationResult = sunConst.constellationResult;
   const traditionalSign = getTraditionalZodiacSign(selectedDate);
   const astrologicalSignName = traditionalSign.sign;
-  const sunTropical = getSunTropicalSign(selectedDate);
+  const sunTropical = getSunTropicalSignForUtcDay(selectedDate);
   const sunSidereal = getSiderealSign(
     sunConstellationResult.eclipticLongitudeDeg,
     selectedDate
@@ -72,13 +72,13 @@ export function ComparisonPanel({ selectedDate }: ComparisonPanelProps) {
         <div className="comparison-item" style={accent('tropical')}>
           <div className="item-header">
             <span className="item-label">
-              Tropical (Western Astrology)
+              Tropical (UTC day-end)
               {zodiacSystem === 'tropical' && <SelectedBadge />}
             </span>
             <span className="item-value">{sunTropical.icon} {sunTropical.name}</span>
           </div>
           <div className="item-detail">
-            <span className="distinction-note">12 equal 30° signs from 0° Aries</span>
+            <span className="distinction-note">12 equal 30° signs from 0° Aries · calendar-day value</span>
           </div>
         </div>
         <div className="comparison-item" style={accent('vedic')}>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MonthGrid } from '../components/month-grid';
 import { WeekdayReferenceSection } from '../components/weekday-reference';
@@ -8,6 +8,8 @@ import { SundialDisplay } from '../components/sundial-display';
 import { EventCountdown } from '../components/event-countdown';
 import { ComparisonPanel } from '../components/comparison-panel';
 import { ProvenanceLegend } from '../components/provenance-badge';
+import { PwaInstallGuide } from '../components/pwa-install-guide';
+import { DailyReminder } from '../components/daily-reminder';
 import { getNextEvent } from '@lib/events';
 import {
   getSunConstellation,
@@ -15,16 +17,22 @@ import {
   getMoonNameForDate,
   getMoonIlluminationForDate,
   getCalendarDayWithAstronomy,
-  getSunTropicalSign,
+  getSunTropicalSignForUtcDay,
   getMoonTropicalSign,
 } from '@lib/calendar-service';
 import { getWeekdayReferenceForDate, PLANET_GLYPHS } from '@data/astrology';
+import WEEKDAY_SYMBOLISM from '@data/chakra-frequency-map.json';
 import {
   convertGregorianTo13Month,
   getDayOfWeek,
   formatDateForDisplay,
   formatMercedoniusDate,
+  getMercedoniusMonthLabel,
+  getSpecialDayName,
 } from '@lib/date-utils';
+import { calendarDateInstant } from '@lib/time-policy';
+import { MONTH_ART } from '@lib/month-art';
+import { DAYS_OF_WEEK } from '@lib/month-config';
 import { useSettings } from '../components/settings-context';
 
 /** Latin weekday short names (Sunday-first), used in Mercedonius view */
@@ -36,9 +44,12 @@ export default function CalendarPage(): JSX.Element {
   const router = useRouter();
   // Grid view mode is app-wide state (Settings page) — the buttons below
   // update the same shared value.
-  const { viewMode, setViewMode } = useSettings();
+  const { viewMode, setViewMode, location } = useSettings();
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [expandedImage, setExpandedImage] = useState<{ src: string; alt: string } | null>(null);
+  const [selectedDatePopupOpen, setSelectedDatePopupOpen] = useState(false);
+  const dateSheetRef = useRef<HTMLElement>(null);
+  const dateSheetTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Details-section filter: mirrors the date card between the 13-month and
   // Gregorian calendars. Independent from the month-grid `viewMode` below —
   // flipping it never changes the grid layout.
@@ -52,10 +63,52 @@ export default function CalendarPage(): JSX.Element {
   // Weekday index (0=Sunday … 6=Saturday) for the selected instant — drives the
   // Day / Planetary Day mirror between Mercedonius and Gregorian detail views.
   const dowIndex = getDayOfWeek(selectedDate);
+  const isoWeekday = dowIndex === 0 ? 7 : dowIndex;
+  const weekdaySymbolism =
+    WEEKDAY_SYMBOLISM[String(isoWeekday) as keyof typeof WEEKDAY_SYMBOLISM];
 
   const goBack = () => router.push('/my-sky');
   const goNext = () => router.push('/zodiac-ring');
   const closeImage = () => setExpandedImage(null);
+  const selectCalendarDay = (date: Date, trigger: HTMLButtonElement) => {
+    dateSheetTriggerRef.current = trigger;
+    setSelectedDate(date);
+    setSelectedDatePopupOpen(true);
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
+  };
+  const closeDateSheet = () => {
+    setSelectedDatePopupOpen(false);
+    window.requestAnimationFrame(() => {
+      dateSheetTriggerRef.current?.focus();
+      dateSheetTriggerRef.current = null;
+    });
+  };
+  const handleDateSheetKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') {
+      closeDateSheet();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+
+    const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (focusable.length === 0) {
+      event.preventDefault();
+      event.currentTarget.focus();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === event.currentTarget)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   const showMercedonius = viewMode === 'dual' || viewMode === 'mercedonius';
   const showGregorian = viewMode === 'dual' || viewMode === 'gregorian';
@@ -64,20 +117,55 @@ export default function CalendarPage(): JSX.Element {
   // Live clock: ticking "now" drives the countdown; timezone resolved after
   // mount so server prerender and client hydration agree.
   const [now, setNow] = useState<Date | null>(null);
-  const [timeZone, setTimeZone] = useState('UTC');
+  const timeZone = location.timeZone;
   useEffect(() => {
-    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'mercedonius') {
+      setViewMode('mercedonius');
+    }
+    if (params.get('openDate') !== '1') return;
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') ?? '');
+    if (!match) return;
+    const [, yearText, monthText, dayText] = match;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      utcDate.getUTCFullYear() !== year ||
+      utcDate.getUTCMonth() + 1 !== month ||
+      utcDate.getUTCDate() !== day
+    ) {
+      return;
+    }
+
+    setDetailsView('mercedonius');
+    setSelectedDate(calendarDateInstant({ year, month, day }));
+    setSelectedDatePopupOpen(true);
+  }, [setViewMode]);
   const nextEvent = useMemo(() => (now ? getNextEvent(now) : null), [now]);
+
+  useEffect(() => {
+    if (!selectedDatePopupOpen) return;
+    dateSheetRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedDatePopupOpen]);
 
   // ── Calendar day (Mercedonius / Gregorian label + day of week) from the
   //    actual selected civil date. This is what the labels show.
   const calendarDay = useMemo(
-    () => getCalendarDayWithAstronomy(selectedDate),
-    [selectedDate]
+    () => getCalendarDayWithAstronomy(selectedDate, timeZone),
+    [selectedDate, timeZone]
   );
 
   // ── Astronomy date. When the user is viewing the 13-month calendar, the
@@ -115,12 +203,18 @@ export default function CalendarPage(): JSX.Element {
 
   // ── Astronomy computed on astroDate so the display matches the Mercedonius
   //    month name the user selected, not the calendrical Gregorian equivalent.
-  const astroDay = useMemo(() => getCalendarDayWithAstronomy(astroDate), [
+  const astroDay = useMemo(() => getCalendarDayWithAstronomy(astroDate, timeZone), [
     astroDate,
+    timeZone,
   ]);
   const sunConst = astroDay.sunConstellation;
   const moonPhase = astroDay.moonPhase;
-  const sunTropical = useMemo(() => getSunTropicalSign(astroDate), [astroDate]);
+  // Match the workbook: tropical sign is evaluated at 23:59:59 UTC on the
+  // selected calendar day's actual civil-date equivalent.
+  const sunTropical = useMemo(
+    () => getSunTropicalSignForUtcDay(selectedDate),
+    [selectedDate]
+  );
   const moonTropical = useMemo(() => getMoonTropicalSign(astroDate), [astroDate]);
   const planetaryDay = useMemo(
     () => getWeekdayReferenceForDate(selectedDate),
@@ -186,13 +280,80 @@ export default function CalendarPage(): JSX.Element {
           Mercedonius Calendar
         </h1>
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
-          <span className="date-kind">Gregorian</span>{' '}
-          {gregorianLabel}
-          {' · '}
           <span className="date-kind">Mercedonius</span>{' '}
           {mercedoniusLabel}
+          {' · '}
+          <span className="date-kind">Gregorian</span>{' '}
+          {gregorianLabel}
         </p>
       </header>
+
+      {/* Sundial hub — keep its square image and percentage-based hotspots aligned */}
+      <section
+        aria-labelledby="calendar-mode-heading"
+        style={{ margin: '0 auto 1rem', width: '100%', maxWidth: 640 }}
+      >
+        <h2
+          id="calendar-mode-heading"
+          style={{ margin: '0 0 0.35rem', color: '#e2e8f0', fontSize: '1.125rem' }}
+        >
+          Choose your calendar view
+        </h2>
+        <p style={{ margin: '0 0 0.75rem', color: '#94a3b8', fontSize: '0.875rem' }}>
+          This changes the calendar below and the Calendar data shown inside the sundial.
+        </p>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {([
+            { value: 'dual', label: 'Dual: Mercedonius + Gregorian' },
+            { value: 'mercedonius', label: 'Mercedonius' },
+            { value: 'gregorian', label: 'Gregorian' },
+          ] as const).map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setViewMode(value)}
+              className={`mode-btn ${viewMode === value ? 'active' : ''}`}
+              aria-pressed={viewMode === value}
+              style={{
+                padding: '0.5rem 1rem',
+                background: viewMode === value ? '#fbbf24' : '#1e293b',
+                color: viewMode === value ? '#0f172a' : '#e2e8f0',
+                border: '1px solid #475569',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontWeight: viewMode === value ? 700 : 400,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => router.push('/settings')}
+            className="nav-btn"
+            style={{ marginLeft: 'auto' }}
+          >
+            ⚙ Location &amp; zodiac settings
+          </button>
+          <PwaInstallGuide />
+        </div>
+        <p style={{ marginTop: '0.65rem', color: '#94a3b8', fontSize: '0.8rem' }}>
+          iPhone: open this page in Safari, tap Share, then “Add to Home Screen”. Other phones:
+          use your browser menu’s “Install app” or “Add to Home screen”. Windows and Mac users:
+          choose Install from a supported browser’s address bar or menu.
+        </p>
+      </section>
+
+      <DailyReminder />
+
+      <section style={{ width: '100%', maxWidth: 640, margin: '0 auto 2rem' }}>
+        <SundialDisplay
+          selectedDate={selectedDate}
+          viewMode={viewMode}
+          latitude={location.latitude}
+          timeZone={timeZone}
+        />
+      </section>
 
       {/* Restored day dashboard: info cards, live countdown, data sources, compare systems */}
       <section style={{ marginBottom: '2rem' }}>
@@ -226,7 +387,7 @@ export default function CalendarPage(): JSX.Element {
                 fontSize: '0.8rem',
               }}
             >
-              13-Month
+              Mercedonius
             </button>
             <button
               type="button"
@@ -291,7 +452,7 @@ export default function CalendarPage(): JSX.Element {
             </span>
           </div>
           <div className="detail-item">
-            <label>Sun Sign (Tropical):</label>
+            <label>Sun Sign (Tropical, UTC day-end):</label>
             <span>
               {sunTropical.icon} {sunTropical.name} · λ
               {sunTropical.eclipticLongitudeDeg.toFixed(1)}°
@@ -336,58 +497,6 @@ export default function CalendarPage(): JSX.Element {
       </section>
 
       <section style={{ marginBottom: '2rem' }}>
-        <h2 style={{ margin: '0 0 0.75rem', color: '#e2e8f0', fontSize: '1.125rem' }}>Calendar Mode</h2>
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <button
-            type="button"
-            onClick={() => setViewMode('dual')}
-            className={`mode-btn ${viewMode === 'dual' ? 'active' : ''}`}
-            style={{
-              padding: '0.5rem 1rem',
-              background: viewMode === 'dual' ? '#fbbf24' : '#1e293b',
-              color: viewMode === 'dual' ? '#0f172a' : '#e2e8f0',
-              border: '1px solid #475569',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: viewMode === 'dual' ? 700 : 400,
-            }}
-          >
-            Dual View
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('mercedonius')}
-            className={`mode-btn ${viewMode === 'mercedonius' ? 'active' : ''}`}
-            style={{
-              padding: '0.5rem 1rem',
-              background: viewMode === 'mercedonius' ? '#fbbf24' : '#1e293b',
-              color: viewMode === 'mercedonius' ? '#0f172a' : '#e2e8f0',
-              border: '1px solid #475569',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: viewMode === 'mercedonius' ? 700 : 400,
-            }}
-          >
-            13-Month
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('gregorian')}
-            className={`mode-btn ${viewMode === 'gregorian' ? 'active' : ''}`}
-            style={{
-              padding: '0.5rem 1rem',
-              background: viewMode === 'gregorian' ? '#fbbf24' : '#1e293b',
-              color: viewMode === 'gregorian' ? '#0f172a' : '#e2e8f0',
-              border: '1px solid #475569',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: viewMode === 'gregorian' ? 700 : 400,
-            }}
-          >
-            Gregorian
-          </button>
-        </div>
-
         <div
           className={`calendar-mode-views ${viewMode === 'dual' ? 'dual' : 'single'}`}
           style={{
@@ -402,6 +511,8 @@ export default function CalendarPage(): JSX.Element {
               calendar="mercedonius"
               selected={selectedDate}
               onSelect={setSelectedDate}
+              onDaySelect={selectCalendarDay}
+              dateDetailsOpen={selectedDatePopupOpen}
               onImageClick={(src, alt) => setExpandedImage({ src, alt })}
             />
           )}
@@ -411,6 +522,8 @@ export default function CalendarPage(): JSX.Element {
               calendar="gregorian"
               selected={selectedDate}
               onSelect={setSelectedDate}
+              onDaySelect={selectCalendarDay}
+              dateDetailsOpen={selectedDatePopupOpen}
               onImageClick={(src, alt) => setExpandedImage({ src, alt })}
             />
           )}
@@ -421,9 +534,75 @@ export default function CalendarPage(): JSX.Element {
         <WeekdayReferenceSection currentDate={selectedDate} />
       </section>
 
-      {/* Sundial hub — 8 rim buttons + live data over the central triangle */}
-      <section style={{ position: 'relative', width: '100%', maxWidth: 700, margin: '0 auto', padding: '1rem' }}>
-        <SundialDisplay selectedDate={selectedDate} viewMode={viewMode} timeZone={timeZone} />
+      <div
+        className={`calendar-date-backdrop${selectedDatePopupOpen ? ' open' : ''}`}
+        aria-hidden="true"
+        onClick={closeDateSheet}
+      />
+      <section
+        ref={dateSheetRef}
+        className={`calendar-date-sheet${selectedDatePopupOpen ? ' open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="selected-calendar-date"
+        aria-hidden={!selectedDatePopupOpen}
+        inert={!selectedDatePopupOpen}
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={handleDateSheetKeyDown}
+      >
+        <div className="calendar-date-sheet-handle" aria-hidden="true" />
+        <button
+          type="button"
+          className="calendar-date-sheet-close"
+          onClick={closeDateSheet}
+          aria-label="Close date details"
+          tabIndex={selectedDatePopupOpen ? 0 : -1}
+        >
+          ×
+        </button>
+        <div className="calendar-date-image">
+          <img
+            src={MONTH_ART[mercedonius.month]}
+            alt={`${getMercedoniusMonthLabel(mercedonius.month)} calendar artwork`}
+            onError={(event) => {
+              event.currentTarget.style.display = 'none';
+            }}
+          />
+        </div>
+        <div className="calendar-date-block">
+          <span className="calendar-date-number">{mercedonius.day}</span>
+          <div>
+            <h2 id="selected-calendar-date">
+              {mercedonius.month === 0
+                ? getSpecialDayName(mercedonius.day) ?? mercedoniusLabel
+                : getMercedoniusMonthLabel(mercedonius.month)}
+            </h2>
+            <p>{mercedonius.year} AUC</p>
+            <p className="calendar-gregorian-date">Gregorian · {gregorianLabel}</p>
+          </div>
+        </div>
+        <div className="calendar-date-block calendar-weekday-block">
+          <p className="calendar-weekday-name">
+            {DAYS_OF_WEEK[dowIndex]} · {weekdaySymbolism.dies}
+          </p>
+          <p className="calendar-weekday-origin">
+            <strong>Origin:</strong> {weekdaySymbolism.origin}
+          </p>
+        </div>
+        <div className="calendar-date-block calendar-symbolism-block">
+          <p>
+            <span>Chakra</span>
+            <strong>{weekdaySymbolism.chakra}</strong>
+          </p>
+          <p>
+            <span>Frequency</span>
+            <strong>{weekdaySymbolism.frequencyHz} Hz</strong>
+          </p>
+        </div>
+        <p className="calendar-symbolism-note">
+          Symbolic associations only; the weekday is computed independently.
+        </p>
       </section>
 
       {/* Full-image modal — actual artwork, not cropped, not illustrative */}

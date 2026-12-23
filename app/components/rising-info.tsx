@@ -6,7 +6,7 @@ import { useSettings } from './settings-context';
 interface RisingInfoProps {
   selectedDate: Date;
   /** App-selected location (Point 4): used when no birth profile is given. */
-  location?: { latitude: number; longitude: number; name: string };
+  location?: { latitude: number | null; longitude: number | null; name: string };
   birthProfile?: {
     latitude?: number;
     longitude?: number;
@@ -14,16 +14,23 @@ interface RisingInfoProps {
   };
 }
 
-/** Fallback location: Germiston, South Africa (only if no location is given). */
-const DEFAULT_LAT = -26.1556;
-const DEFAULT_LON = 28.2228;
-
 export function RisingInfo({ selectedDate, location, birthProfile }: RisingInfoProps) {
   // App-wide observation location (Settings page) when no explicit one is passed.
   const { location: appLocation, zodiacSystem } = useSettings();
-  const latitude = birthProfile?.latitude ?? location?.latitude ?? appLocation.latitude ?? DEFAULT_LAT;
-  const longitude = birthProfile?.longitude ?? location?.longitude ?? appLocation.longitude ?? DEFAULT_LON;
+  const latitude = birthProfile?.latitude ?? location?.latitude ?? appLocation.latitude;
+  const longitude = birthProfile?.longitude ?? location?.longitude ?? appLocation.longitude;
   const locationName = location?.name ?? appLocation.name;
+
+  if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
+    return (
+      <div className="rising-info">
+        <p className="uncertainty">
+          Rising constellation needs observer coordinates. Allow device location or select a
+          location in Settings.
+        </p>
+      </div>
+    );
+  }
 
   // Deterministic instant: the provided birth time, or 18:15 UT on the selected date.
   const t = birthProfile?.time

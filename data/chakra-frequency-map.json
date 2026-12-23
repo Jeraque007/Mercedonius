@@ -1,0 +1,44 @@
+{
+  "1": {
+    "dies": "Dies Lunae",
+    "origin": "Day of the Moon",
+    "chakra": "Ajna (Third Eye)",
+    "frequencyHz": 741
+  },
+  "2": {
+    "dies": "Dies Martis",
+    "origin": "Day of Mars",
+    "chakra": "Manipura (Solar Plexus)",
+    "frequencyHz": 528
+  },
+  "3": {
+    "dies": "Dies Mercurii",
+    "origin": "Day of Mercury",
+    "chakra": "Vishuddha (Throat)",
+    "frequencyHz": 852
+  },
+  "4": {
+    "dies": "Dies Iovis",
+    "origin": "Day of Jupiter",
+    "chakra": "Anahata (Heart)",
+    "frequencyHz": 639
+  },
+  "5": {
+    "dies": "Dies Veneris",
+    "origin": "Day of Venus",
+    "chakra": "Svadhisthana (Sacral)",
+    "frequencyHz": 417
+  },
+  "6": {
+    "dies": "Dies Saturni",
+    "origin": "Day of Saturn",
+    "chakra": "Muladhara (Root)",
+    "frequencyHz": 396
+  },
+  "7": {
+    "dies": "Dies Solis",
+    "origin": "Day of the Sun",
+    "chakra": "Sahasrara (Crown)",
+    "frequencyHz": 963
+  }
+}

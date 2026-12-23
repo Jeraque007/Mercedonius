@@ -91,11 +91,11 @@ export default function ZodiacRingPage(): JSX.Element {
           Astronomical Zodiac
         </h1>
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
-          <span className="date-kind">Gregorian</span>{' '}
-          {gregorianLabel}
-          {' · '}
           <span className="date-kind">Mercedonius</span>{' '}
           {mercedoniusLabel}
+          {' · '}
+          <span className="date-kind">Gregorian</span>{' '}
+          {gregorianLabel}
         </p>
         <p style={{ margin: '0.25rem 0 0', color: '#fbbf24' }}>Sun: {sunSignLine}</p>
       </header>

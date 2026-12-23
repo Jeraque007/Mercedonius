@@ -10,16 +10,9 @@ import type { AppLocation } from '@lib/local-sky';
  */
 export interface LocationPinProps {
   location: AppLocation | null;
-  onChange: (location: AppLocation) => void;
+  onChange: (location: AppLocation | null) => void;
   onEnable: () => void;
 }
-
-const DEFAULT_LOCATION: AppLocation = {
-  name: 'Your Location',
-  latitude: 0,
-  longitude: 0,
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-};
 
 export function LocationPin({ location, onChange, onEnable }: LocationPinProps) {
   const [open, setOpen] = useState(false);
@@ -54,11 +47,11 @@ export function LocationPin({ location, onChange, onEnable }: LocationPinProps) 
             type="button"
             className="location-pin-clear"
             onClick={() => {
-              onChange(DEFAULT_LOCATION);
+              onChange(null);
               setOpen(false);
             }}
           >
-            Use device default
+            Clear selected location
           </button>
         </div>
       )}

@@ -69,6 +69,7 @@ export {
   getSunConstellation,
   getSunFullPosition,
   getSunTropicalSign,
+  getSunTropicalSignForUtcDay,
 } from './sun';
 
 // Moon position

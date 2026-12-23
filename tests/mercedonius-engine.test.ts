@@ -32,7 +32,12 @@ import {
   convert13MonthToGregorian,
   formatMercedoniusDate,
 } from '../lib/date-utils';
-import { utcJDN, localCivilDate } from '../lib/time-policy';
+import {
+  calendarDateInstant,
+  localCivilDate,
+  utcCivilDate,
+  utcJDN,
+} from '../lib/time-policy';
 
 // Supported Gregorian window per engine (equinox model range).
 // Start at 1801 so pre-equinox Jan/Feb dates still resolve (need the prior
@@ -243,6 +248,21 @@ describe('date adapters & display (lib/date-utils)', () => {
 });
 
 describe('explicit time policy', () => {
+  test('calendar selections preserve the clicked day in local time and UTC', () => {
+    const civilDate = { year: 2026, month: 10, day: 30 };
+    for (const timeZone of ['Africa/Johannesburg', 'America/Los_Angeles', 'Pacific/Kiritimati']) {
+      const selected = calendarDateInstant(civilDate, timeZone);
+      assert.deepEqual(localCivilDate(selected, timeZone), civilDate, `${timeZone} local date`);
+      assert.deepEqual(utcCivilDate(selected), civilDate, `${timeZone} UTC date`);
+    }
+
+    const selected = calendarDateInstant(civilDate, 'Africa/Johannesburg');
+    assert.deepEqual(gregorianToMercedonius(utcCivilDate(selected)), {
+      year: 2779,
+      month: 9,
+      day: 1,
+    });
+  });
   test('utcJDN indexes the UTC calendar day of an instant', () => {
     const instant = new Date(Date.UTC(2026, 9, 15, 23, 59));
     assert.equal(utcJDN(instant), gregorianToJDN({ year: 2026, month: 10, day: 15 }));

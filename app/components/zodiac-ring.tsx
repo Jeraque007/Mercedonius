@@ -117,8 +117,8 @@ export const ZodiacRing = memo(function ZodiacRing({
 
       <div className="zodiac-ring-centre">
         <div className="ring-centre-kind">Selected date</div>
-        <div className="ring-centre-date">{selectedDateLabel}</div>
         <div className="ring-centre-mer">{mercedoniusLabel}</div>
+        <div className="ring-centre-date">{selectedDateLabel}</div>
         <div className="ring-centre-focus">
           {focusedBand ? (
             <>
