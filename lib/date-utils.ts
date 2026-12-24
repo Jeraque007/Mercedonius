@@ -21,7 +21,7 @@ import {
   weekdayOfGregorian,
   type MercedoniusDate,
 } from './mercedonius/engine';
-import { localCivilDate, utcCivilDate } from './time-policy';
+import { localCivilDate } from './time-policy';
 
 // ──────────────────────────────────────────────
 // Julian Day utilities (instant domain — shared with astronomy)
@@ -72,12 +72,16 @@ export type MonthDay = MercedoniusDate;
 
 /**
  * Instant → Mercedonius civil date.
- * The instant is resolved to its UTC civil date (per Standard §2–§3, the
- * equinox year boundary is a UTC calendar date), then converted by the
- * authoritative engine — real day-count arithmetic, never a month rename.
+ * The instant is resolved to the civil (calendar) date the user is living
+ * in — the device zone by default, or `timeZone` — and that date is
+ * converted by the authoritative engine (real day-count arithmetic from the
+ * equinox boundary date, never a month rename). This keeps the Mercedonius
+ * date on the same day as the Gregorian date and weekday shown beside it;
+ * resolving in UTC showed tomorrow's date in the evening in the Americas
+ * and yesterday's after midnight east of Greenwich.
  */
-export function convertGregorianTo13Month(gregorianDate: Date): MonthDay {
-  return gregorianToMercedonius(utcCivilDate(gregorianDate));
+export function convertGregorianTo13Month(gregorianDate: Date, timeZone?: string): MonthDay {
+  return gregorianToMercedonius(localCivilDate(gregorianDate, timeZone));
 }
 
 /**

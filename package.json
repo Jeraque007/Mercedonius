@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test tests/access-rules.test.ts tests/mercedonius-engine.test.ts tests/seasons.test.ts tests/constellations-moon.test.ts tests/payfast-signature.test.ts tests/mercedonius-ical.test.ts tests/push-reminders.test.ts",
+    "test": "tsx --test tests/access-rules.test.ts tests/date-utils-timezone.test.ts tests/mercedonius-engine.test.ts tests/seasons.test.ts tests/constellations-moon.test.ts tests/payfast-signature.test.ts tests/mercedonius-ical.test.ts tests/push-reminders.test.ts",
     "test:smoke": "tsx scripts/smoke-test.ts"
   },
   "dependencies": {

@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
       if (!claimed) continue;
 
       const gregorianDate = new Date(`${localDate}T00:00:00.000Z`);
-      const mercedoniusDate = formatMercedoniusDate(convertGregorianTo13Month(gregorianDate));
+      const mercedoniusDate = formatMercedoniusDate(convertGregorianTo13Month(gregorianDate, 'UTC'));
       try {
         await webpush.sendNotification({
           endpoint: row.endpoint,

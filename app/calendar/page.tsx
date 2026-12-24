@@ -179,45 +179,14 @@ export default function CalendarPage(): JSX.Element {
     [selectedDate, timeZone]
   );
 
-  // ── Astronomy date. When the user is viewing the 13-month calendar, the
-  //    Mercedonius month name (e.g. "November") does NOT match the Gregorian
-  //    month of the calendrical equivalent (Mercedonius Nov 8 = Gregorian
-  //    Oct 18). Compute astronomy for the Gregorian date that matches the
-  //    Mercedonius month NAME + day, so "Mercedonius November 8" shows
-  //    Gregorian November 8 astronomy (Sun in Libra, Waning Crescent ~2%),
-  //    not October 18 astronomy (Sun in Virgo, First Quarter ~50%).
-  const MERCEDONIUS_TO_GREGORIAN_MONTH: ReadonlyMap<number, number> = new Map([
-    [1, 3], // Martius → March
-    [2, 4], // Aprilis → April
-    [3, 5], // Maius → May
-    [4, 6], // Iunius → June
-    [5, 7], // Quintilis → July
-    [6, 8], // Sextilis → August
-    [7, 9], // September → September
-    [8, 10], // October → October
-    [9, 11], // November → November
-    [10, 12], // December → December
-    [11, 1], // Ianuarius → January
-    [12, 2], // Februarius → February
-  ]);
-
-  const astroDate = useMemo(() => {
-    if (detailsView !== 'mercedonius') return selectedDate;
-    const gregMonth = MERCEDONIUS_TO_GREGORIAN_MONTH.get(mercedonius.month);
-    if (gregMonth === undefined) return selectedDate; // Intercalaris (month 13) — fall back
-    return new Date(
-      selectedDate.getUTCFullYear(),
-      gregMonth - 1,
-      mercedonius.day
-    );
-  }, [selectedDate, mercedonius, detailsView]);
-
-  // ── Astronomy computed on astroDate so the display matches the Mercedonius
-  //    month name the user selected, not the calendrical Gregorian equivalent.
-  const astroDay = useMemo(() => getCalendarDayWithAstronomy(astroDate, timeZone), [
-    astroDate,
-    timeZone,
-  ]);
+  // ── Astronomy for the selected day itself, in both views. A Mercedonius
+  //    date names the same real day as its Gregorian equivalent (e.g.
+  //    "November 8, 2779" is 18 October 2026), so the sky shown is that
+  //    day's sky, as in the Mercedonius workbook. Earlier versions looked up
+  //    the Gregorian date with the same month NAME (8 November), which showed
+  //    a different day's moon and stars, up to a year away.
+  const astroDate = selectedDate;
+  const astroDay = calendarDay;
   const sunConst = astroDay.sunConstellation;
   const moonPhase = astroDay.moonPhase;
   // Match the workbook: tropical sign is evaluated at 23:59:59 UTC on the

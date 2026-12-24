@@ -143,24 +143,11 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
     const merLabel = formatMercedoniusDate(mer);
     const gregLabel = formatDateForDisplay(selectedDate);
 
-    // ── Astronomy date. When viewing the 13-month grid, the Mercedonius
-    //    month NAME does not match the calendrical Gregorian equivalent
-    //    (Mercedonius Nov 8 = Gregorian Oct 18). Compute astronomy for the
-    //    Gregorian date matching the Mercedonius month name + day so the
-    //    display matches what the user selected.
-    const MERCEDONIUS_TO_GREGORIAN_MONTH: ReadonlyMap<number, number> = new Map([
-      [1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [6, 8],
-      [7, 9], [8, 10], [9, 11], [10, 12], [11, 1], [12, 2],
-    ]);
-    const gregMonth = MERCEDONIUS_TO_GREGORIAN_MONTH.get(mer.month);
-    const astroDate =
-      gregMonth !== undefined
-        ? new Date(selectedDate.getUTCFullYear(), gregMonth - 1, mer.day)
-        : selectedDate;
-
-    // ── Astronomy computed on astroDate so it matches the Mercedonius
-    //    month name the user selected, not the calendrical equivalent.
-    const astroDay = getCalendarDayWithAstronomy(astroDate);
+    // ── Astronomy for the selected day itself (as in the Mercedonius
+    //    workbook): "November 8, 2779" is 18 October 2026, so it shows
+    //    18 October's sky, not 8 November's.
+    const astroDate = selectedDate;
+    const astroDay = getCalendarDayWithAstronomy(astroDate, timeZone ?? undefined);
     const sunConst = astroDay.sunConstellation;
     const sunTropical = getSunTropicalSignForUtcDay(selectedDate);
     const moonTropical = getMoonTropicalSign(astroDate);
