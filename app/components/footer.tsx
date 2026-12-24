@@ -75,7 +75,7 @@ export default function Footer() {
           •
           </span>
         <a
-          href="mailto:sophia@sae963.com"
+          href="mailto:privacy@sae963.com"
           style={{
             color: 'rgba(212,175,55,0.45)',
             fontFamily: 'Cinzel,serif',
