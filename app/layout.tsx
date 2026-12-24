@@ -9,7 +9,6 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { SettingsProvider } from './components/settings-context';
 import { I18nProvider } from './components/i18n-provider';
-import { AppProvider } from './context/AppContext.jsx';
 import { AccessProvider } from './components/access-context';
 
 export const metadata: Metadata = {
@@ -43,19 +42,16 @@ export default function RootLayout({
   return (
     <html lang="en" translate="yes">
       <body>
-        <AppProvider>
-          <I18nProvider>
-            <SettingsProvider>
-              <AccessProvider>
-                <div className="celestial-background" />
-                {children}
-                <Footer />
-              </AccessProvider>
-            </SettingsProvider>
-          </I18nProvider>
-        </AppProvider>
+        <I18nProvider>
+          <SettingsProvider>
+            <AccessProvider>
+              <div className="celestial-background" />
+              {children}
+              <Footer />
+            </AccessProvider>
+          </SettingsProvider>
+        </I18nProvider>
       </body>
     </html>
   );
-
 }

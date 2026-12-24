@@ -4,8 +4,19 @@ import { createServiceDatabaseClient, getRequestUser, requireAccess } from '@lib
 
 export const runtime = 'nodejs';
 
+/** True only for a well-formed https:// URL. Never throws (zod 4 runs refinements after a failed check). */
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const endpointSchema = z.string().max(2048).refine(isHttpsUrl, 'Expected an https:// push endpoint.');
+
 const subscriptionSchema = z.object({
-  endpoint: z.string().url().max(2048).refine((value) => new URL(value).protocol === 'https:'),
+  endpoint: endpointSchema,
   keys: z.object({
     p256dh: z.string().min(1).max(256),
     auth: z.string().min(1).max(256),
@@ -19,7 +30,7 @@ const saveSchema = z.object({
 });
 
 const deleteSchema = z.object({
-  endpoint: z.string().url().max(2048).refine((value) => new URL(value).protocol === 'https:'),
+  endpoint: endpointSchema,
 });
 
 async function readJson(req: NextRequest): Promise<unknown> {

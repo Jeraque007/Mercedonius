@@ -55,13 +55,3 @@ export function getGregorianMonthName(month: number): string {
   }
   return 'Unknown';
 }
-
-/**
- * Get day of week name
- */
-export function getDayName(dayIndex: number): string {
-  if (dayIndex >= 0 && dayIndex < 7) {
-    return DAYS_OF_WEEK[dayIndex];
-  }
-  return 'Unknown';
-}

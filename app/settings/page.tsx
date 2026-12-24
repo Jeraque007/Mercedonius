@@ -7,7 +7,7 @@ import { AccountSection, LockedFeature } from '../components/access-context';
 import { useSettings } from '../components/settings-context';
 import type { ViewMode, ZodiacSystem } from '../components/settings-context';
 
-export default function SettingsPage(): JSX.Element {
+export default function SettingsPage(): React.JSX.Element {
   const router = useRouter();
   const {
     location,

@@ -50,91 +50,60 @@ begins on the same weekday**, every year.
   `month-config.ts`). The Chaldean-order planet association is content data in
   `data/astrology.ts`, not a calendar rule.
 
-## 3. Epoch (PROPOSED — PENDING EXPLICIT APPROVAL)
+## 3. Year boundary (BASELINE — Standard 1.0 Rev 3 §2)
 
-**Proposal, not yet approved.** Anchor the Mercedonius day-count to Gregorian
-**March 1** of a reference year. Proposed concrete anchor:
+- A Mercedonius year begins on the **UTC calendar date that contains the
+  March equinox** (the Sun at 0° ecliptic longitude), computed by the
+  platform's solar position code for each year.
+- Example: the March 2026 equinox fell on 20 March 2026 (UTC), so
+  **Martius 1, 2779 AUC = 20 March 2026**, and Martius 1, 2780 AUC =
+  20 March 2027.
+- This replaced an earlier proposal to anchor the year to Gregorian 1 March
+  (superseded; kept in `RULES_PROVENANCE` for the audit trail).
 
-- Gregorian `2000-03-01` → Julian Day Number (noon) **2451605.0**
-  (= J2000.0, 2451545.0, + 60 days).
+## 4. Year numbering (BASELINE — Standard 1.0 Rev 3 §3)
 
-This is a *convention*, chosen for arithmetic convenience, not a historical
-claim. The reference-year choice (2000) is itself part of the proposal.
+- **AUC year = Gregorian year of the March equinox + 753.**
+- Gregorian dates before that year's equinox belong to the previous AUC year
+  (G + 752). Example: 22 December 2026 is in AUC 2779; 19 March 2027 is the
+  Year Day that closes AUC 2779.
+- Numbering is continuous; there is no reset to year 1.
 
-**Implementation status (Point 2):** the authoritative engine
-(`lib/mercedonius/engine.ts`) implements this anchor as the *working*
-convention, because reversible conversion + automated tests were directed
-in Point 2. The anchor is consumed in exactly one place (`EPOCH_ANCHOR_JDN`,
-cross-checked against `EPOCH_PROPOSAL` by the test suite); amending or
-rejecting the proposal later is a single-constant change with no
-re-architecting. Displayed dates remain **provisional** until §3–§5
-approval is granted.
+## 5. Year length and year-boundary days (BASELINE — Standard 1.0 Rev 3 §4–§5)
 
-## 4. Year numbering (PROPOSED — PENDING EXPLICIT APPROVAL)
-
-- A Mercedonius year **begins at the start of Gregorian March 1**.
-- Year N of Mercedonius is numbered by the Gregorian year containing its start.
-- **Consequence:** Gregorian January–February dates belong to the **tail of the
-  previous Mercedonius year** (they fall after the previous Intercalaris and
-  before the next Martius — in the tail region that includes the year-boundary
-  day(s); see §6 open question on intercalation position).
-
-## 5. Leap-year / adjustment-day policy (PROPOSED — PENDING EXPLICIT APPROVAL)
-
-- A qualifying ("leap") year receives the **second (adjustment) year-boundary
-  day**, making it 366 days.
-- Qualification (precise): Mercedonius year Y spans Gregorian March 1 Y →
-  (just before) March 1 Y+1 and therefore contains Gregorian year Y+1's
-  February. **Year Y qualifies iff Gregorian year Y+1 is leap** under the
-  Gregorian rule: **divisible by 4, except century years not divisible by 400.**
-  (Implemented as `isMercedoniusLeapYear` in the engine.)
-- Derived, engine-verified placement: Februarius 28 of year Y falls on
-  Gregorian February 27 of Y+1; the **year-boundary day(s) are exactly
-  Gregorian February 28 of Y+1 (always) and February 29 of Y+1 (leap years)**.
-- Resulting mean year: **365.2425 days** — identical to the Gregorian mean, so
-  the two calendars are **drift-free against each other indefinitely** under
-  this policy (tested: 400-year spans sum to exactly 146097 days).
+- Year length = the number of days between consecutive equinox boundary
+  dates: **365 or 366**. Any other interval is reported as an error, never
+  adjusted silently.
+- Days 1–364 of the year are the thirteen 28-day months. The remaining
+  day(s) are outside all months (month 0 in the engine):
+  - **Year Day**: always, the last day before the next Martius 1.
+  - **Leap Day**: only in 366-day years, after the Year Day.
+- Because the boundary follows the real equinox, which year is a 366-day
+  year follows the sky, not the Gregorian leap rule.
 
 ## 6. Open decisions
 
-1. **Epoch approval** (§3) — approve, modify the anchor year, or choose
-   differently. ⚠️ Still open; validation (round-trips, year-length
-   invariants, weekday-continuity) is now **implemented and passing** in
-   `tests/mercedonius-engine.test.ts`.
-2. **Year-boundary day name** — "Year-Boundary Day" is a working label only.
-3. **Intercalaris semantics** — under the baseline, Intercalaris is a regular
-   28-day month (month 13), NOT an intercalary insertion; the intercalary
-   function is served by the year-boundary/adjustment day(s). The name
-   "Intercalaris" is retained for continuity with the platform's existing
-   month set; its appropriateness can be revisited.
-4. **Timezone policy** — ✅ **RESOLVED by the Point 2 directive**: astronomical
-   instants are stored/compared in **UTC**; a calendar day is a civil date in
-   ONE explicit IANA zone (the user's selected location zone, defaulting to
-   the device zone until location selection is wired); instants convert to
-   local civil time for display only; all calendar arithmetic runs on
-   civil-date structs (never JS Date clamping or implicit local behaviour).
-   Codified in `lib/time-policy.ts`. Remaining wiring: pass the user's
-   selected zone when location selection lands.
+1. **Year-boundary day names** — "Year Day" and "Leap Day" are working labels.
+2. **Intercalaris semantics** — Intercalaris is a regular 28-day month
+   (month 13), not an inserted month; the intercalary role is played by the
+   Year Day / Leap Day. The name is kept for continuity.
 
-## 7. Implementation status (Point 1 freeze → superseded by Point 2)
+## 7. Implementation status
 
-- ✅ **Conversion exists**: `lib/mercedonius/engine.ts` is the single
-  authoritative implementation — pure integer-JDN civil-date arithmetic,
-  reversible by construction, validated by brute-force round-trips over
-  1900–2100 (`tests/mercedonius-engine.test.ts`, run via `npm test`).
-- ✅ **Legacy relabeling removed**: the duplicate month-renaming functions in
-  `lib/date-utils.ts` and `lib/astronomy/calendar-day-astronomy.ts` were
-  deleted; all call sites (page, birth-sky, month grid, calendar service,
-  astronomy day view) now route through the engine. Relabeling must not be
-  reintroduced or cited as an implementation of this spec.
-- ✅ **Explicit time policy**: `lib/time-policy.ts` (see §6.4).
-- ⏳ **Provisional values**: because §3–§5 remain `proposed-pending-approval`,
-  every displayed Mercedonius date is provisional until approval; amendments
-  to the epoch/leap constants propagate automatically (single source of
-  truth, `lib/mercedonius-rules.ts`).
-- ⛔ **Still on hold (later audit points)**: visual dial redesign,
-  eclipse/season hard-coded data replacement, backdrop-asset migration to
-  `public/`.
+- **Conversion**: `lib/mercedonius/engine.ts` is the single authoritative
+  implementation (integer Julian Day arithmetic from the equinox boundary,
+  reversible by construction), tested in `tests/mercedonius-engine.test.ts`.
+  Supported range: Gregorian years 1800–2200.
+- **Which day an instant belongs to**: the user's **local calendar day**
+  (device time zone, or a given zone). `convertGregorianTo13Month` in
+  `lib/date-utils.ts` resolves the local civil date first, so the Mercedonius
+  date always matches the Gregorian date and weekday shown beside it. Tested
+  in `tests/date-utils-timezone.test.ts`.
+- **Astronomy for a date**: computed for that same real day in both
+  Mercedonius and Gregorian views (as in the Mercedonius workbook), never for
+  the Gregorian date that merely shares the month name.
+- **Not yet replaced**: the eclipse list is an illustrative sample, not
+  verified eclipse predictions (see `lib/eclipses.ts`).
 
 ## 8. Astronomy classification reminder (context, not rules)
 

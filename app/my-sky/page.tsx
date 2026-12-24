@@ -14,7 +14,7 @@ import {
   getMoonIcon,
 } from '@lib/calendar-service';
 
-export default function MyskyPage(): JSX.Element {
+export default function MyskyPage(): React.JSX.Element {
   const router = useRouter();
   const [now, setNow] = useState<Date>(() => new Date());
   // Observation location + calendar view mode come from the app-wide

@@ -11,7 +11,6 @@
 import {
   getGregorianMonthName,
   MONTH_NAMES,
-  MONTH_NAMES_SHORT,
   DAYS_OF_WEEK,
 } from './month-config';
 import { YEAR_STRUCTURE } from './mercedonius-rules';
@@ -177,22 +176,5 @@ export function format13MonthDate(month: number, day: number): string {
   return `${getMercedoniusMonthLabel(month)} ${day}`;
 }
 
-/**
- * Get month name in 13-month calendar
- */
-export function get13MonthName(month: number): string {
-  if (month >= 1 && month <= 13) {
-    return MONTH_NAMES[month - 1];
-  }
-  return 'Unknown';
-}
-
-/**
- * Get short month name for 13-month calendar
- */
-export function getShort13MonthName(month: number): string {
-  if (month >= 1 && month <= 13) {
-    return MONTH_NAMES_SHORT[month - 1];
-  }
-  return '??';
-}
+// Month-name lookups live in month-config; re-exported for existing callers.
+export { get13MonthName, getShort13MonthName } from './month-config';

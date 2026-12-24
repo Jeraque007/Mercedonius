@@ -14,7 +14,7 @@ import { useSettings } from '../components/settings-context';
 
 interface ZodiacRingPageProps {}
 
-export default function ZodiacRingPage(): JSX.Element {
+export default function ZodiacRingPage(): React.JSX.Element {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   // Ring navigation state: which constellation section the user has focused

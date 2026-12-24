@@ -1,14 +1,14 @@
-/** @type {import('next').NextConfig} */
+/**
+ * Path aliases (@/*, @lib/*, @data/*) come from tsconfig.json "paths",
+ * which Next.js resolves on its own.
+ *
+ * The app does not use next/image, so the image optimizer is switched off.
+ * That removes the /_next/image endpoint, where several Next.js security
+ * advisories have been found.
+ * @type {import('next').NextConfig}
+ */
 const nextConfig = {
-  webpack(config) {
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      '@lib': require('path').join(__dirname, 'lib'),
-      '@data': require('path').join(__dirname, 'data'),
-      '@convex': require('path').join(__dirname, 'convex'),
-    };
-    return config;
-  },
+  images: { unoptimized: true },
 };
 
 module.exports = nextConfig;

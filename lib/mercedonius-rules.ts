@@ -9,19 +9,16 @@
  * presentation of the calendar must carry this caveat
  * (see CALENDAR_SYSTEM_LABEL below).
  *
- * Scope of this module (redesign Point 1 — "rules before pixels"):
+ * Scope of this module:
  *   - Define and document the calendar rules in ONE place (this file).
  *   - Attach explicit provenance/status metadata to every rule.
  *
- * Explicit non-scope (deliberately NOT here, pending approval of the
- * proposed rules — see docs/calendar-rules.md "Open Decisions"):
- *   - No date-conversion functions (Gregorian ⇄ Mercedonius).
- *   - No connection to any live date value or UI dial.
- *   - No timezone policy resolution.
- *   - No display name decided for the year-boundary day.
- *
- * Consumers must not treat EPOCH_PROPOSAL / YEAR_NUMBERING / LEAP_POLICY
- * as active until their status changes from 'proposed-pending-approval'.
+ * Conversion functions live in lib/mercedonius/engine.ts and implement the
+ * baseline rules below: the year starts on the UTC calendar date of the
+ * March equinox, AUC = Gregorian equinox year + 753, and the year length is
+ * the number of days between consecutive equinox boundaries (365 or 366).
+ * Instants are converted on the user's local calendar day
+ * (lib/date-utils.ts convertGregorianTo13Month).
  */
 
 import { MONTH_NAMES, DAYS_OF_WEEK } from './month-config';
@@ -246,7 +243,6 @@ export const RULES_PROVENANCE: readonly RuleEntry[] = [
 
 /** Items deliberately NOT encoded in this module (later phases). */
 export const NOT_YET_ENCODED: readonly string[] = [
-  'Timezone policy (local vs UTC) for calendar-day boundaries',
   'Validation test suite against known correspondences',
 ];
 

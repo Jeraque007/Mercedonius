@@ -8,7 +8,7 @@ import { useSettings } from '../components/settings-context';
 
 interface LocalSkyPageProps {}
 
-export default function LocalSkyPage(): JSX.Element {
+export default function LocalSkyPage(): React.JSX.Element {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [hour12, setHour12] = useState(true);

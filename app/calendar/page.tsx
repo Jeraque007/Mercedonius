@@ -41,7 +41,7 @@ const LATIN_WEEKDAY_SHORT = ['Sol', 'Lun', 'Mar', 'Mer', 'Iov', 'Ven', 'Sat'];
 /** English weekday short names (Sunday-first), used in Gregorian view */
 const ENGLISH_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export default function CalendarPage(): JSX.Element {
+export default function CalendarPage(): React.JSX.Element {
   const router = useRouter();
   // Grid view mode is app-wide state (Settings page) — the buttons below
   // update the same shared value.
