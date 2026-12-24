@@ -1,10 +1,37 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SplashScreen } from './components/splash-screen';
 
+/** Bump the version when the terms change, so everyone is asked again. */
+const TERMS_VERSION = '1.0';
+const TERMS_STORAGE_KEY = 'mercedonius_terms_accepted';
+
 export default function Calendar() {
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  // null until this device's stored answer is read (avoids a flash of the modal).
+  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
+  const [declined, setDeclined] = useState(false);
+
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(TERMS_STORAGE_KEY);
+    } catch {
+      /* storage blocked — ask every visit */
+    }
+    setTermsAccepted(stored === TERMS_VERSION);
+  }, []);
+
+  const accept = () => {
+    try {
+      window.localStorage.setItem(TERMS_STORAGE_KEY, TERMS_VERSION);
+    } catch {
+      /* storage blocked — accepted for this visit only */
+    }
+    setTermsAccepted(true);
+  };
+
+  if (termsAccepted === null) return null;
 
   if (!termsAccepted) {
     return (
@@ -79,7 +106,7 @@ export default function Calendar() {
           </p>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
             <button
-              onClick={() => setTermsAccepted(true)}
+              onClick={accept}
               style={{
                 flex: 1,
                 background: '#D4AF37',
@@ -98,9 +125,7 @@ export default function Calendar() {
               AGREE
             </button>
             <button
-              onClick={() => {
-                setTermsAccepted(true);
-              }}
+              onClick={() => setDeclined(true)}
               style={{
                 flex: 1,
                 background: 'transparent',
@@ -119,6 +144,15 @@ export default function Calendar() {
               DISAGREE
             </button>
           </div>
+          {declined && (
+            <p
+              role="alert"
+              style={{ margin: '1rem 0 0', fontSize: '0.75rem', lineHeight: 1.5, color: '#fca5a5' }}
+            >
+              Mercedonius can only be used once the Terms &amp; Conditions are accepted. You can read
+              them first and choose AGREE when you are ready.
+            </p>
+          )}
         </div>
       </div>
     );

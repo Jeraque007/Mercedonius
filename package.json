@@ -15,7 +15,7 @@
     "@supabase/supabase-js": "^2.118.0",
     "convex": "^1.15.0",
     "date-fns": "^3.6.0",
-    "next": "14.2.5",
+    "next": "^14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^14.0.0",
