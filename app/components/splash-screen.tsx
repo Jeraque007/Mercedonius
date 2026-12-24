@@ -215,9 +215,14 @@ export function SplashScreen() {
           style={{
             margin: 0,
             marginBottom: '1.75rem',
-            fontSize: '2.5rem',
-            letterSpacing: '0.2em',
-          }}
+            // Scales with the screen so all eleven letters fit on phones;
+            // unchanged (2.5rem, 0.2em spacing) on wider screens.
+            fontSize: 'clamp(1.5rem, 8.5vw, 2.5rem)',
+            letterSpacing: 'clamp(0.08em, 1.2vw, 0.2em)',
+            maxWidth: '100%',
+            // The outline stroke (::before) is sized from this variable.
+            ['--heading-size' as string]: 'clamp(1.5rem, 8.5vw, 2.5rem)',
+          } as React.CSSProperties}
         >
           MERCEDONIUS
         </h1>
