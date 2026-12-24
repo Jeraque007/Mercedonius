@@ -3,7 +3,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { LocationPicker } from '../components/location-picker';
-import { LockedFeature } from '../components/access-context';
+import { AccountSection, LockedFeature } from '../components/access-context';
 import { useSettings } from '../components/settings-context';
 import type { ViewMode, ZodiacSystem } from '../components/settings-context';
 
@@ -48,6 +48,11 @@ export default function SettingsPage(): JSX.Element {
         </button>
         <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#fbbf24' }}>Settings</div>
       </nav>
+
+      <section style={{ marginBottom: '2rem' }}>
+        <h2 style={{ color: '#fbbf24', marginBottom: '1rem' }}>Account</h2>
+        <AccountSection />
+      </section>
 
       <section style={{ marginBottom: '2rem' }}>
         <h2 style={{ color: '#fbbf24', marginBottom: '1rem' }}>Location</h2>

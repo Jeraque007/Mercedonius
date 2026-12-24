@@ -1,8 +1,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'crypto';
 
 import {
   buildPayFastFields,
+  generateApiSignature,
   generatePayFastSignature,
   getPayFastConfig,
   parsePayFastParams,
@@ -52,6 +54,16 @@ describe('PayFast signature handling', () => {
 
   test('rejects malformed signatures', () => {
     assert.equal(verifyPayFastSignature({ merchant_id: '100', signature: 'invalid' }, 'salt'), false);
+  });
+});
+
+describe('PayFast API signature', () => {
+  test('sorts variables alphabetically with the passphrase included', () => {
+    const vars = { version: 'v1', timestamp: '2026-12-24T10:15:00', 'merchant-id': '100' };
+    const expected = createHash('md5')
+      .update('merchant-id=100&passphrase=salt+x&timestamp=2026-12-24T10%3A15%3A00&version=v1')
+      .digest('hex');
+    assert.equal(generateApiSignature(vars, 'salt x'), expected);
   });
 });
 

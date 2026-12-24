@@ -405,6 +405,7 @@ function PlanChoice() {
           </p>
         </>
       )}
+      {monthlyActive && <CancelSubscription />}
       {error && <p role="alert" style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>{error}</p>}
       <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.8rem' }}>
         Signed in as {access.email}.{' '}
@@ -486,6 +487,131 @@ export function LockedFeature({ title, children }: { title: string; children: Re
       <button type="button" className="nav-btn" onClick={access.openPaywall}>
         {access.signedIn ? 'See plans' : 'Start free trial'}
       </button>
+    </div>
+  );
+}
+
+/** Two-step cancel for an active monthly subscription. */
+function CancelSubscription() {
+  const access = useAccess();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const cancel = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await access.authFetch('/api/subscription/cancel', { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? 'Could not cancel the subscription.');
+      await access.refresh();
+      setConfirming(false);
+    } catch (cancelError) {
+      setError(cancelError instanceof Error ? cancelError.message : 'Could not cancel the subscription.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>
+      {!confirming ? (
+        <button type="button" className="nav-btn" onClick={() => setConfirming(true)}>
+          Cancel monthly subscription
+        </button>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <p style={{ margin: 0 }}>
+            PayFast will stop charging you. You keep full access until{' '}
+            {formatAccessDate(access.paidThrough)}.
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="button" className="nav-btn" disabled={busy} onClick={() => void cancel()}>
+              {busy ? 'Cancelling…' : 'Yes, cancel'}
+            </button>
+            <button type="button" className="nav-btn" disabled={busy} onClick={() => setConfirming(false)}>
+              Keep subscription
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" style={{ margin: '0.5rem 0 0', color: '#fca5a5' }}>{error}</p>}
+    </div>
+  );
+}
+
+/** Settings → Account: plan status, cancel, personal phone-calendar link. */
+export function AccountSection() {
+  const access = useAccess();
+  const [copied, setCopied] = useState(false);
+  if (access.loading) return null;
+
+  if (!access.signedIn) {
+    return (
+      <div style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
+        <p style={{ margin: '0 0 0.75rem' }}>
+          You are browsing in view-only mode. Sign in for a {TRIAL_DAYS}-day free trial with full access.
+        </p>
+        <button type="button" className="nav-btn" onClick={access.openPaywall}>Start free trial</button>
+      </div>
+    );
+  }
+
+  const monthlyActive = access.plan === 'monthly' && access.subscriptionStatus === 'active';
+  let status: string;
+  if (access.reason === 'trial') {
+    status = `Free trial until ${formatAccessDate(access.trialEndsAt)}.`;
+  } else if (access.reason === 'subscription') {
+    status = monthlyActive
+      ? `Monthly subscription, renews monthly. Paid through ${formatAccessDate(access.paidThrough)}.`
+      : access.plan === 'monthly'
+        ? `Monthly subscription cancelled. Access until ${formatAccessDate(access.paidThrough)}.`
+        : `Annual access until ${formatAccessDate(access.paidThrough)}.`;
+  } else {
+    status = 'View only. Your trial or subscription has ended.';
+  }
+
+  const webcalUrl = access.feedUrl ? access.feedUrl.replace(/^https?:/, 'webcal:') : null;
+  const copyFeed = async () => {
+    if (!access.feedUrl) return;
+    try {
+      await navigator.clipboard.writeText(access.feedUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable — the link is shown for manual copying */
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
+      <p style={{ margin: 0 }}>Signed in as <strong style={{ color: '#f0d060' }}>{access.email}</strong>.</p>
+      <p role="status" style={{ margin: 0 }}>{status}</p>
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        {!monthlyActive && (
+          <button type="button" className="nav-btn" onClick={access.openPaywall}>
+            {access.reason === 'none' ? 'Subscribe' : 'See plans'}
+          </button>
+        )}
+        <button type="button" className="nav-btn" onClick={() => void access.signOut()}>Sign out</button>
+      </div>
+      {monthlyActive && <CancelSubscription />}
+      {access.feedUrl && webcalUrl && (
+        <div>
+          <h3 style={{ margin: '0.5rem 0 0.35rem', color: '#fbbf24', fontSize: '1rem' }}>Phone calendar</h3>
+          <p style={{ margin: '0 0 0.5rem' }}>
+            Add Mercedonius dates to your phone’s calendar. This link is personal: keep it to yourself.
+            It stops updating if your access ends.
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <a className="nav-btn" href={webcalUrl}>Add to calendar</a>
+            <button type="button" className="nav-btn" onClick={() => void copyFeed()}>
+              {copied ? 'Link copied' : 'Copy link'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

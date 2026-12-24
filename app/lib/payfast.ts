@@ -225,6 +225,66 @@ export function buildPayFastFields(
   return { ...fields, signature: generatePayFastSignature(fields, config.passphrase) };
 }
 
+// ── Subscription API (cancel) ────────────────────────────────
+
+const PAYFAST_API_URL = 'https://api.payfast.co.za';
+
+/**
+ * Signature for PayFast's REST API: every header/body variable plus the
+ * passphrase, sorted alphabetically by name, form-encoded, then MD5.
+ * (Different from checkout/ITN signatures, which keep field order.)
+ */
+export function generateApiSignature(variables: Record<string, string>, passphrase: string): string {
+  const all: Record<string, string> = { ...variables, passphrase };
+  const paramString = Object.keys(all)
+    .sort()
+    .map((key) => `${key}=${pfEncode(all[key])}`)
+    .join('&');
+  return createHash('md5').update(paramString).digest('hex');
+}
+
+/** PayFast wants an ISO-8601 local time (SAST), e.g. 2026-12-24T10:15:00. */
+function payFastTimestamp(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  const hour = get('hour') === '24' ? '00' : get('hour');
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}:${get('second')}`;
+}
+
+/**
+ * Stop a recurring subscription at PayFast. Returns true when PayFast
+ * confirms. Time already paid for is kept by our own records.
+ */
+export async function cancelPayFastSubscription(config: PayFastConfig, token: string, now = new Date()): Promise<boolean> {
+  const headers: Record<string, string> = {
+    'merchant-id': config.merchantId,
+    version: 'v1',
+    timestamp: payFastTimestamp(now),
+  };
+  const signature = generateApiSignature(headers, config.passphrase);
+  const url = `${PAYFAST_API_URL}/subscriptions/${encodeURIComponent(token)}/cancel${config.sandbox ? '?testing=true' : ''}`;
+  try {
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: { ...headers, signature },
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.status !== 'success') {
+      console.error('[PayFast cancel] refused', res.status, body);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('[PayFast cancel] request failed', e);
+    return false;
+  }
+}
+
 /**
  * Ask PayFast to confirm an ITN. Returns true only on an explicit VALID.
  * An unreachable endpoint is treated as NOT valid: PayFast retries
