@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * Sundial Display — the ornate gold dial (sundial-labels.png) with its eight
- * rim buttons as LIVE hotspots. Clicking a button shows live, engine-derived
- * data for the selected date over the central triangle (all-seeing eye).
+ * Sundial Display — the ornate gold dial (sundial-labels.png) with eight
+ * raised rim buttons drawn over its label ring (see sundial-buttons.tsx).
+ * Pressing a button shows that section's live data for the selected date in
+ * the round block at the centre of the dial.
  *
  * The CALENDAR panel adapts to the calendar page's current view mode
  * (Dual View / 13-Month / Gregorian) — it reports what the user is viewing.
@@ -29,6 +30,7 @@ import {
 import { eclipseName, getNextEclipse, isEclipseYearCovered } from '@lib/eclipses';
 import { getWeekdayReferenceForDate, PLANET_GLYPHS } from '@data/astrology';
 import { useAccess } from './access-context';
+import { DIAL_BUTTONS, DIAL_SIZE, DialButtonDefs, DialIconShape, DialRimButton } from './sundial-buttons';
 import {
   getSeasonalInstants,
   formatUtcInstant,
@@ -41,34 +43,7 @@ import {
 /** Calendar page view mode (which grid the user is viewing). */
 export type SundialViewMode = 'dual' | 'mercedonius' | 'gregorian';
 
-interface DialButton {
-  id: string;
-  /** Emoji marker for the centre panel title */
-  icon: string;
-  label: string;
-  /** Label center as percentages of the 550px dial image. */
-  cxPct: number;
-  cyPct: number;
-  /** Align the uniform pill with the painted rim label. */
-  rotationDeg: number;
-}
-
-/**
- * Uniform pill hotspots follow the label centers and angles in sundial-labels.png.
- */
-const DIAL_BUTTONS: DialButton[] = [
-  { id: 'frequency', icon: '🎵', label: 'Frequency', cxPct: 50.18, cyPct: 12.64, rotationDeg: 0.1 },
-  { id: 'calendar', icon: '📅', label: 'Calendar', cxPct: 77.18, cyPct: 25.45, rotationDeg: 43.5 },
-  { id: 'planetary', icon: '🪐', label: 'Planetary', cxPct: 86.73, cyPct: 52.91, rotationDeg: 88.8 },
-  { id: 'lunar', icon: '🌙', label: 'Lunar', cxPct: 75.18, cyPct: 70, rotationDeg: -43.3 },
-  { id: 'zodiac', icon: '♈', label: 'Zodiac', cxPct: 53.27, cyPct: 84.18, rotationDeg: 0 },
-  { id: 'seasonal', icon: '🌿', label: 'Seasonal', cxPct: 22, cyPct: 70.36, rotationDeg: 43 },
-  { id: 'eclipse', icon: '🌑', label: 'Eclipse', cxPct: 14.09, cyPct: 44.18, rotationDeg: -90.6 },
-  { id: 'chakra', icon: '🔯', label: 'Chakra', cxPct: 24.64, cyPct: 22.09, rotationDeg: -45.9 },
-];
-
 interface DialPanelData {
-  icon: string;
   title: string;
   subtitle: string;
   rows: Array<[string, string]>;
@@ -190,7 +165,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
 
     return {
       frequency: {
-        icon: '🎵',
         title: 'Frequency',
         subtitle: 'Weekday frequency reference',
         rows: [
@@ -200,7 +174,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         ],
       },
       chakra: {
-        icon: '🔯',
         title: 'Chakra',
         subtitle: 'Weekday chakra correspondence',
         rows: [
@@ -212,7 +185,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         ],
       },
       zodiac: {
-        icon: '♈',
         title: 'Zodiac',
         subtitle: 'IAU constellation bands on the ecliptic',
         rows: [
@@ -223,14 +195,12 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         ],
       },
       calendar: {
-        icon: '📅',
         title: 'Calendar',
         subtitle: 'Mercedonius and Gregorian civil dates',
         rows: calendarRows,
         note: 'Civil dates per explicit zone · engine-derived.',
       },
       planetary: {
-        icon: '🪐',
         title: 'Planetary',
         subtitle: 'Weekday ruling planet (Chaldean order)',
         rows: [
@@ -241,7 +211,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         ],
       },
       lunar: {
-        icon: '🌙',
         title: 'Lunar',
         subtitle: 'Moon phase for the selected date',
         rows: [
@@ -253,7 +222,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         ],
       },
       seasonal: {
-        icon: '🌿',
         title: 'Seasonal',
         subtitle: 'Live-computed equinox & solstice instants',
         rows: [
@@ -275,7 +243,6 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           : undefined,
       },
       eclipse: {
-        icon: '🌑',
         title: 'Eclipse',
         subtitle: `Eclipses in ${eclipseYear}`,
         rows: [
@@ -306,65 +273,65 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
   return (
     <>
     <section className="sundial-dial-page">
-      {/* Ornate gold dial with baked rim labels — the buttons illustrated */}
+      {/* Ornate gold dial; its painted labels are covered by the buttons below. */}
       <img
         src="/calendar/sundial-labels.png"
-        alt="Mercedonius sundial dial"
+        alt=""
         className="dial-image"
       />
 
-      {/* Invisible live hotspots exactly over the baked rim labels */}
-      {DIAL_BUTTONS.map((btn) => {
-        return (
-          <button
+      <svg
+        className="dial-buttons"
+        viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
+        role="group"
+        aria-label="Sundial sections"
+      >
+        <DialButtonDefs />
+        {DIAL_BUTTONS.map((btn) => (
+          <DialRimButton
             key={btn.id}
-            type="button"
-            className="dial-hotspot"
-            onClick={guard(() => {
+            button={btn}
+            active={activeSection === btn.id}
+            locked={!accessLoading && !hasAccess}
+            onPress={guard(() => {
               setActiveSection(btn.id);
               setShowDialTip(false);
             })}
-            style={{
-              left: `${btn.cxPct}%`,
-              top: `${btn.cyPct}%`,
-              transform: `translate(-50%, -50%) rotate(${btn.rotationDeg}deg)`,
-            }}
-            aria-label={!accessLoading && !hasAccess ? `${btn.label} (locked: subscribe to unlock)` : btn.label}
-            title={!accessLoading && !hasAccess ? `${btn.label} 🔒` : btn.label}
-            data-active={activeSection === btn.id ? 'true' : 'false'}
           />
-        );
-      })}
+        ))}
+      </svg>
 
-      {/* Live data over the central triangle (all-seeing eye).
-          key={activeSection} forces a full DOM teardown on every switch so
-          no rows from a previous panel (e.g. Eclipse's long candidate list)
-          can ever bleed into the next one via React reconciliation. */}
+      {/* Round block over the eye: shows the section whose button is pressed.
+          key={activeSection} remounts it on every switch, so no rows from the
+          previous section can linger and the reveal animation replays. */}
       {panel && (
-        <div className="dial-center-panel" key={activeSection}>
-          <div className="dial-panel-head">
-            {panel.icon} {panel.title}
-          </div>
+        <div className="dial-center-panel" key={activeSection} aria-live="polite">
+          <svg className="dial-panel-emblem" viewBox="-14 -14 28 28" aria-hidden="true">
+            <circle r="12.5" className="dial-panel-emblem-ring" />
+            <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <DialIconShape id={activeSection as (typeof DIAL_BUTTONS)[number]['id']} />
+            </g>
+          </svg>
+          <div className="dial-panel-head">{panel.title}</div>
           <div className="dial-panel-sub">{panel.subtitle}</div>
           <div className="dial-panel-rows">
             {panel.rows.map(([key, value], i) => (
-              /* Index-suffixed keys: eclipse rows share label text
-                 ("Solar candidate" ×N) — duplicate keys make React leave
-                 stale nodes on screen when switching panels. */
+              /* Index-suffixed keys: row labels can repeat (e.g. two
+                 partial lunar eclipses in one year). */
               <div className="dial-panel-row" key={`${key}-${i}`}>
                 <span className="dial-row-key">{key}</span>
                 <span className="dial-row-value">{value}</span>
               </div>
             ))}
+            {panel.note && <div className="dial-panel-note">{panel.note}</div>}
           </div>
-          {panel.note && <div className="dial-panel-note">{panel.note}</div>}
         </div>
       )}
     </section>
     {showDialTip && (
       <aside className="sundial-interaction-tip" role="note">
         <span aria-hidden="true">✦</span>
-        <p>Tap any gold label to reveal that section’s live data in the centre.</p>
+        <p>Press any button on the dial’s rim to show that section in the centre.</p>
         <button
           type="button"
           className="sundial-tip-dismiss"
