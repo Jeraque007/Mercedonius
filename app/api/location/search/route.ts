@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
     url.searchParams.set('q', query);
 
     const response = await fetch(url, {
-      headers: { 'User-Agent': 'MercedoniusCalendar/1.0 (location search)' },
+      headers: { 'User-Agent': 'MercedoniusCalendar/1.0 (+https://mercedonius.sae963.com)' },
       signal: AbortSignal.timeout(8000),
       next: { revalidate: 60 },
     });
