@@ -43,8 +43,11 @@ export function calcSunEcliptic(jd: number): SunPositionEcliptic {
     Math.sin(deg2rad(2 * M)) * (0.019993 - 0.000101 * T) +
     Math.sin(deg2rad(3 * M)) * 0.000289;
 
-  // True ecliptic longitude (lambda)
-  const lambda = normalizeDegrees(L0 + C);
+  // Apparent longitude: true longitude corrected for aberration and
+  // nutation (Meeus 25.8). Without it equinoxes and solstices came out
+  // 4–8 minutes early.
+  const omega = 125.04 - 1934.136 * T;
+  const lambda = normalizeDegrees(L0 + C - 0.00569 - 0.00478 * Math.sin(deg2rad(omega)));
 
   // Ecliptic latitude (approx 0 for the Sun's apparent path)
   const beta = 0.0;

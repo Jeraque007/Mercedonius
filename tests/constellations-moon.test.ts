@@ -12,6 +12,9 @@ import assert from 'node:assert/strict';
 
 import { getSunConstellation, getSunTropicalSignForUtcDay } from '../lib/astronomy/sun';
 import { getMoonPhase } from '../lib/astronomy/moon';
+import { findPhaseInstant, type LunarPhaseKind } from '../lib/astronomy/lunar-phases';
+import { NASA_ECLIPSES } from '../lib/eclipse-catalogue';
+import { tdToUtc } from '../lib/eclipses';
 
 const utc = (iso: string) => new Date(iso);
 
@@ -67,43 +70,40 @@ test('calendar tropical signs match the workbook UTC-day boundary convention', (
   }
 });
 
-test('moon illumination is phase-angle based (0/50/100% at new/quarter/full)', () => {
-  // Reference new moon epoch used by the mean model: JD 2451550.1.
-  const t0 = (2451550.1 - 2440587.5) * 86400000;
-  const cycle = 29.530588853;
-  const at = (days: number) => new Date(t0 + days * 86400000);
-
-  const n = getMoonPhase(at(0));
-  assert.equal(n.name, 'New Moon');
-  assert.ok(Math.abs(n.illumination - 0) <= 0.5, `new: ${n.illumination}%`);
-
-  // The bucket edge sits exactly at cycle/4 — sample just either side of it
-  // (exact-edge floats can land a hair under/over).
-  const pre = getMoonPhase(at(cycle / 4 - 0.05));
-  assert.equal(pre.name, 'Waxing Crescent');
-  assert.ok(Math.abs(pre.illumination - 50) <= 1.5, `pre-quarter: ${pre.illumination}%`);
-
-  const q = getMoonPhase(at(cycle / 4 + 0.05));
-  assert.equal(q.name, 'First Quarter');
-  assert.ok(Math.abs(q.illumination - 50) <= 1.5, `first quarter: ${q.illumination}%`);
-
-  const preF = getMoonPhase(at(cycle / 2 - 0.05));
-  assert.equal(preF.name, 'Waxing Gibbous');
-  assert.ok(Math.abs(preF.illumination - 100) <= 1, `pre-full: ${preF.illumination}%`);
-
-  const f = getMoonPhase(at(cycle / 2 + 0.05));
-  assert.equal(f.name, 'Full Moon');
-  assert.ok(Math.abs(f.illumination - 100) <= 1, `full: ${f.illumination}%`);
-
-  const l = getMoonPhase(at((3 * cycle) / 4 + 0.05));
-  assert.equal(l.name, 'Last Quarter');
-  assert.ok(Math.abs(l.illumination - 50) <= 1.5, `last quarter: ${l.illumination}%`);
+test('moon phase at NASA eclipses: new at every solar, full at every lunar', () => {
+  for (const e of NASA_ECLIPSES) {
+    const p = getMoonPhase(tdToUtc(e.td));
+    if (e.kind === 'solar') {
+      assert.equal(p.name, 'New Moon', e.td);
+      assert.ok(p.illumination < 0.5, `${e.td}: ${p.illumination}%`);
+    } else {
+      assert.equal(p.name, 'Full Moon', e.td);
+      assert.ok(p.illumination > 99.5, `${e.td}: ${p.illumination}%`);
+    }
+  }
 });
 
-test('2026-10-18: moon no longer reports ~70% "crescent"', () => {
+test('principal phase instants match published times to within 5 minutes', () => {
+  // Published UTC times (US Naval Observatory phases of the Moon).
+  const cases: Array<[LunarPhaseKind, string, string]> = [
+    ['new_moon', '2024-04-05T00:00Z', '2024-04-08T18:21Z'],
+    ['full_moon', '2025-03-10T00:00Z', '2025-03-14T06:55Z'],
+    ['new_moon', '2027-07-30T00:00Z', '2027-08-02T10:05Z'],
+    ['full_moon', '2027-08-14T00:00Z', '2027-08-17T07:29Z'],
+    ['full_moon', '2028-01-09T00:00Z', '2028-01-12T04:03Z'],
+  ];
+  for (const [kind, from, expected] of cases) {
+    const found = findPhaseInstant(kind, utc(from));
+    assert.ok(found, `${kind} after ${from}`);
+    const minutes = Math.abs(found.getTime() - utc(expected).getTime()) / 60000;
+    assert.ok(minutes <= 5, `${kind} ${expected}: off by ${minutes.toFixed(1)} min`);
+  }
+});
+
+test('2026-10-18 noon: first quarter, about half lit', () => {
+  // First quarter is 2026-10-18 ~16:13 UTC.
   const p = getMoonPhase(utc('2026-10-18T12:00Z'));
-  assert.ok(p.ageDays > 6.5 && p.ageDays < 7.5, `age: ${p.ageDays} d`);
-  // Old sine formula reported 69.9% here; phase-angle formula → ~49%.
+  assert.equal(p.name, 'First Quarter');
   assert.ok(Math.abs(p.illumination - 50) < 5, `illumination: ${p.illumination}%`);
-  assert.equal(p.name, 'Waxing Crescent');
+  assert.ok(p.ageDays > 6.5 && p.ageDays < 8, `age: ${p.ageDays} d`);
 });
