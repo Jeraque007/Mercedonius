@@ -70,7 +70,8 @@ def setup_print(ws, fit_height=1):
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = fit_height
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.page_margins = PageMargins(left=0.4, right=0.4, top=0.45, bottom=0.45)
+    # 3 cm (1.18 in) clear at the top of every printed page for binding.
+    ws.page_margins = PageMargins(left=0.4, right=0.4, top=1.18, bottom=0.4, header=0.3)
     ws.print_options.horizontalCentered = True
 
 

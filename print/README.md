@@ -9,10 +9,12 @@ always agrees with the app.
 
 2. Pages for print (A4 landscape), as HTML:
 
-       python print/build_calendar.py print/output/auc2780.json print/output/calendar.html --cover
-       # --months 1,5 builds only those months
+       python print/build_calendar.py print/output/auc2780.json print/output/calendar.html --cover --special
+       # --months 1,5 builds only those months; --special adds the Year Day / Leap Day page
+       # --bind 30 is the plain top margin for binding, in mm (default 30)
 
-   Then save it as PDF with Chrome (fonts load from Google Fonts, so stay online):
+   Then save it as PDF with Chrome. The fonts (Cinzel, Cormorant Garamond; SIL Open Font
+   License) are in print/fonts, so no network is needed:
 
        chrome --headless=new --no-pdf-header-footer --virtual-time-budget=20000 \
          --print-to-pdf=print/output/calendar.pdf print/output/calendar.html
@@ -21,5 +23,6 @@ always agrees with the app.
 
        python print/build_workbook.py print/output/auc2780.json Mercedonius-2027-Calendar.xlsx
 
-Times are UTC. Month artwork comes from `public/months/`.
+Every page keeps a 3 cm plain band at the top for binding (the workbook prints with a
+3 cm top margin too). Times are UTC. Month artwork comes from `public/months/`.
 `print/output/` is not committed.

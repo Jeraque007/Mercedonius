@@ -59,6 +59,9 @@ def plain_places(text: str) -> str:
     return re.sub(r"\b(ne|nw|se|sw|n|s|e|w|c)\b(?=\s+(?:&|[A-Z]))", lambda m: DIRECTIONS[m.group(1)], text)
 
 
+RULED = '<div class="ln"></div>' * 24  # ruled writing lines; the box clips what does not fit
+
+
 def esc(s: str) -> str:
     return html.escape(s, quote=True)
 
@@ -183,7 +186,7 @@ def side_panel(data, month, days):
         {''.join(sky_rows)}
         {f'<p class="note">{esc(note)}</p>' if note else ''}
       </div>
-      <div class="notes"><div class="notes-label">Notes</div></div>
+      <div class="notes"><div class="notes-label">Notes</div>{RULED}</div>
     </aside>"""
 
 
@@ -208,6 +211,93 @@ def month_page(data, month, ingress):
       <div class="weekdays">{head}</div>
       <div class="grid">{cells}</div>
       <footer class="foot">Times are UTC. Moon phases, equinoxes and solstices computed by the Mercedonius engine; eclipses from NASA GSFC predictions (F. Espenak). Gregorian dates in the top-right of each day. mercedonius.sae963.com</footer>
+    </main>
+  </section>"""
+
+
+WEEKDAY_ORDER = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+DIES = {"Sunday": "Dies Solis", "Monday": "Dies Lunae", "Tuesday": "Dies Martis", "Wednesday": "Dies Mercurii",
+        "Thursday": "Dies Iovis", "Friday": "Dies Veneris", "Saturday": "Dies Saturni"}
+SPECIAL_TEXT = {
+    "Year Day": ("Thirteen months of twenty-eight days make 364 days, one short of the solar year. "
+                 "Year Day closes the year and belongs to no month, so the months stay exactly four weeks long."),
+    "Leap Day": ("Added only when the next March equinox falls 366 days after this year's began. "
+                 "It follows Year Day and, like it, stands outside the months."),
+}
+
+
+def special_page(data, ingress):
+    days = [d for d in data["days"] if d["month"] == 0]
+    first, last = parse_iso(days[0]["gregorian"]), parse_iso(days[-1]["gregorian"])
+    next_start = date.fromordinal(last.toordinal() + 1)
+    next_weekday = WEEKDAY_ORDER[(WEEKDAY_ORDER.index(days[-1]["weekday"]) + 1) % 7]
+    title = " & ".join(d["specialDay"] for d in days)
+    span = (f"{first.day} {MONTH_FULL[first.month]} {first.year}" if first == last
+            else f"{first.day} – {last.day} {MONTH_FULL[last.month]} {last.year}")
+
+    cards = []
+    for d in days:
+        g = parse_iso(d["gregorian"])
+        extras = []
+        for e in d["events"]:
+            t = utc_time(e["instant"])
+            if e["kind"] == "moon":
+                extras.append(f'<div class="sp-ev">{moon_svg(e["name"], 5)} {esc(e["name"])} <b>{t} UTC</b></div>')
+            else:
+                extras.append(f'<div class="sp-ev"><b>{esc(e["name"])}</b> {t} UTC</div>')
+        if d["gregorian"] in ingress:
+            sign = ingress[d["gregorian"]]
+            extras.append(f'<div class="sp-ev">{glyph("☉")} enters {esc(sign)} {glyph(ZODIAC_GLYPH[sign])}</div>')
+        cards.append(f"""
+        <div class="sp-card">
+          <div class="sp-glyph">{glyph(PLANET_GLYPH[d["planet"]])}</div>
+          <div class="sp-name">{esc(d["specialDay"])}</div>
+          <div class="sp-dies">{esc(d["dies"])} · {esc(d["weekday"])}</div>
+          <div class="sp-date">{g.day} {MONTH_FULL[g.month]} {g.year}</div>
+          <div class="sp-rule"></div>
+          <p class="sp-text">{esc(SPECIAL_TEXT[d["specialDay"]])}</p>
+          <div class="sp-facts">
+            <div><span class="k">Planet</span>{esc(d["planet"])}</div>
+            <div><span class="k">Chakra</span>{esc(d["chakraSanskrit"])} · {esc(d["chakraEnglish"])}</div>
+            <div><span class="k">Sun</span>{glyph(ZODIAC_GLYPH[d["sunSign"]["name"]])} {esc(d["sunSign"]["name"])}</div>
+            <div><span class="k">Moon</span>{esc(d["moonPhase"])} · {d["moonIllumination"]:.0f}% lit</div>
+          </div>
+          {''.join(extras)}
+          <div class="sp-write">{RULED}</div>
+        </div>""")
+
+    moon_rows = []
+    for d in days:
+        for e in d["events"]:
+            if e["kind"] == "moon":
+                g = parse_iso(d["gregorian"])
+                moon_rows.append(f'<tr><td>{moon_svg(e["name"], 3.4)}</td><td>{esc(e["name"])}</td>'
+                                 f'<td>{esc(d["specialDay"])} · {g.day} {MONTH_ABBR[g.month]}</td><td class="t">{utc_time(e["instant"])}</td></tr>')
+    return f"""
+  <section class="page month special">
+    <aside class="side">
+      <div class="art"><img src="{(ART / MONTH_ART[0]).as_uri()}" alt=""></div>
+      <div class="side-body">
+        <div class="mensis">Extra menses · AUC {days[0]["aucYear"]}</div>
+        <div class="span">{span}</div>
+        <div class="signs">Sun: {glyph(ZODIAC_GLYPH[days[0]["sunSign"]["name"]])} {esc(days[0]["sunSign"]["name"])}</div>
+        <table class="moons">{''.join(moon_rows)}</table>
+        <p class="note">The weekday cycle never pauses: it runs through these days, so each new year's months begin one or two weekdays later than the last.</p>
+      </div>
+      <div class="notes"><div class="notes-label">Notes</div>{RULED}</div>
+    </aside>
+    <main class="grid-wrap">
+      <header class="title-row">
+        <h1>{esc(title)}</h1>
+        <div class="title-meta">The days outside the months</div>
+      </header>
+      <div class="sp-cards">{''.join(cards)}</div>
+      <div class="sp-next">
+        <div class="sp-next-k">AUC {days[0]["aucYear"] + 1} begins</div>
+        <div class="sp-next-v">{next_weekday} {next_start.day} {MONTH_FULL[next_start.month]} {next_start.year} · Martius 1 · {DIES[next_weekday]}</div>
+        <div class="sp-next-s">the day of the March equinox · every month of AUC {days[0]["aucYear"] + 1} begins on {DIES[next_weekday]}</div>
+      </div>
+      <footer class="foot">Times are UTC. Computed by the Mercedonius engine. mercedonius.sae963.com</footer>
     </main>
   </section>"""
 
@@ -247,21 +337,22 @@ def cover_page(data):
 
 
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap');
 @page { size: A4 landscape; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body { font-family: 'Cormorant Garamond', Georgia, serif; color: #1c2340; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sym { font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif; font-style: normal; }
-.page { width: 297mm; height: 210mm; overflow: hidden; page-break-after: always; break-after: page; position: relative; }
+/* Top binding margin: a plain band in the page's own colour for punching
+   or wire binding; the design sits in the area below it. */
+.page { padding-top: var(--bind); width: 297mm; height: 210mm; overflow: hidden; page-break-after: always; break-after: page; position: relative; }
 .page:last-child { page-break-after: auto; break-after: auto; }
 
 /* Month page */
-.month { display: grid; grid-template-columns: 92mm 1fr; background: #fbf7ec; }
-.side { background: radial-gradient(ellipse at 50% 0%, #1d2c5c 0%, #0d1530 55%, #080d20 100%); color: #e9dcb4; padding: 7mm 7mm 6mm; display: flex; flex-direction: column; gap: 3.5mm; }
+.month { display: grid; grid-template-columns: 86mm 1fr; background: #fbf7ec; }
+.side { background: radial-gradient(ellipse at 50% 0%, #1d2c5c 0%, #0d1530 55%, #080d20 100%); color: #e9dcb4; padding: 6mm 7mm 5mm; display: flex; flex-direction: column; gap: 2.6mm; min-height: 0; }
 .art { border: 0.6mm solid #c9a243; box-shadow: 0 0 0 0.5mm #0d1530, 0 0 0 0.9mm #8a6a1f; line-height: 0; }
 .art img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
-.side-body { display: flex; flex-direction: column; gap: 2mm; font-size: 9pt; line-height: 1.25; }
+.side-body { display: flex; flex-direction: column; gap: 1.6mm; font-size: 8.8pt; line-height: 1.22; }
 .mensis { font-family: 'Cinzel', serif; font-weight: 600; letter-spacing: 0.18em; font-size: 8pt; color: #d9b45a; text-transform: uppercase; }
 .span { font-size: 11.5pt; font-weight: 600; color: #f6ebc8; }
 .signs { font-size: 9pt; color: #d8cba4; }
@@ -273,17 +364,18 @@ body { font-family: 'Cormorant Garamond', Georgia, serif; color: #1c2340; -webki
 .sky { font-size: 8.6pt; color: #f3e6bd; padding-top: 0.5mm; }
 .sky b { color: #f3d98a; }
 .sky-eclipse span { color: #cdbf98; font-style: italic; font-size: 8pt; }
-.notes { flex: 1; min-height: 12mm; border-top: 0.3mm solid rgba(201,162,67,0.45); background: repeating-linear-gradient(180deg, transparent 0, transparent 6.2mm, rgba(201,162,67,0.28) 6.2mm, rgba(201,162,67,0.28) 6.45mm); }
+.notes { flex: 1; min-height: 12mm; border-top: 0.3mm solid rgba(201,162,67,0.45); overflow: hidden; }
+.ln { height: 6.5mm; border-bottom: 0.25mm solid rgba(201,162,67,0.35); }
 .notes-label { font-family: 'Cinzel', serif; font-size: 6.5pt; letter-spacing: 0.2em; color: #a8893f; text-transform: uppercase; padding-top: 1mm; }
 .moons .t, .greg, .ev b, .mday, .sky, .span, .moons td, .cover-span, .ml-date { font-variant-numeric: lining-nums tabular-nums; }
-.month-list { list-style: none; padding: 0; margin: 0 0 5mm; columns: 2; column-gap: 6mm; font-size: 9.4pt; }
+.month-list { list-style: none; padding: 0; margin: 0 0 3mm; columns: 2; column-gap: 6mm; font-size: 9.4pt; }
 .month-list li { display: grid; grid-template-columns: 7mm 1fr; break-inside: avoid; padding: 0.6mm 0; border-bottom: 0.2mm solid rgba(201,162,67,0.22); }
 .ml-n { font-family: 'Cinzel', serif; font-size: 7pt; color: #c9a243; grid-row: span 2; padding-top: 0.6mm; }
 .ml-name { font-family: 'Cinzel', serif; font-weight: 600; letter-spacing: 0.05em; color: #f3e2ad; font-size: 8.6pt; }
 .ml-date { font-size: 8pt; font-style: italic; color: #b9ab86; }
 .note { margin: 0.5mm 0 0; font-style: italic; font-size: 8pt; color: #bfb08a; }
 
-.grid-wrap { padding: 7mm 8mm 5mm 7mm; display: flex; flex-direction: column; min-height: 0; }
+.grid-wrap { padding: 5mm 8mm 4mm 7mm; display: flex; flex-direction: column; min-height: 0; }
 .title-row { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 0.5mm solid #b8902f; padding-bottom: 1.5mm; margin-bottom: 2mm; }
 .title-row h1 { margin: 0; font-family: 'Cinzel', serif; font-weight: 700; font-size: 25pt; letter-spacing: 0.14em; color: #18224a; }
 .title-meta { font-style: italic; font-size: 10pt; color: #6b5a2c; }
@@ -314,11 +406,31 @@ body { font-family: 'Cormorant Garamond', Georgia, serif; color: #1c2340; -webki
 .cell-foot { margin-top: auto; text-align: right; font-size: 8pt; color: #c9b27a; }
 .foot { margin-top: 2mm; font-size: 6.8pt; color: #8b7d5a; font-style: italic; text-align: center; }
 
+/* Year Day & Leap Day */
+.sp-cards { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4mm; min-height: 0; margin-top: 2mm; }
+.sp-card { background: #fffdf6; border: 0.4mm solid #c9a243; box-shadow: inset 0 0 0 0.8mm #fffdf6, inset 0 0 0 1.1mm #e3d09a; border-radius: 1.6mm; padding: 5mm 7mm 4mm; display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 0; }
+.sp-glyph { font-size: 22pt; color: #b8902f; line-height: 1; }
+.sp-name { font-family: 'Cinzel', serif; font-weight: 700; font-size: 20pt; letter-spacing: 0.12em; color: #18224a; margin-top: 1.5mm; }
+.sp-dies { font-family: 'Cinzel', serif; font-size: 9pt; letter-spacing: 0.08em; color: #6b5a2c; }
+.sp-date { font-size: 13pt; font-weight: 600; margin-top: 1mm; font-variant-numeric: lining-nums; }
+.sp-rule { width: 30mm; height: 0.4mm; background: linear-gradient(90deg, transparent, #c9a243, transparent); margin: 2.5mm 0; }
+.sp-text { margin: 0 0 2.5mm; font-size: 9.6pt; line-height: 1.32; font-style: italic; color: #3a3f5c; }
+.sp-facts { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 4mm; font-size: 8.8pt; text-align: left; font-variant-numeric: lining-nums; }
+.sp-facts .k { display: block; font-family: 'Cinzel', serif; font-size: 6.6pt; letter-spacing: 0.12em; color: #a8893f; text-transform: uppercase; }
+.sp-ev { margin-top: 1.5mm; font-size: 9pt; display: flex; align-items: center; gap: 1.5mm; }
+.sp-ev b { color: #6b4e12; font-variant-numeric: lining-nums; }
+.sp-write { flex: 1; width: 100%; margin-top: 2.5mm; min-height: 8mm; overflow: hidden; }
+.sp-write .ln { border-bottom-color: #e2d09c; }
+.sp-next { margin-top: 3mm; background: #18224a; color: #efd78f; border-radius: 1.4mm; padding: 2.5mm 5mm; text-align: center; }
+.sp-next-k { font-family: 'Cinzel', serif; font-size: 7pt; letter-spacing: 0.2em; text-transform: uppercase; color: #c9a243; }
+.sp-next-v { font-family: 'Cinzel', serif; font-weight: 600; font-size: 12pt; letter-spacing: 0.05em; color: #fff3c8; font-variant-numeric: lining-nums; }
+.sp-next-s { font-style: italic; font-size: 9pt; color: #cdbf98; }
+
 /* Cover */
-.cover { display: grid; grid-template-columns: 210mm 1fr; background: #080d20; color: #eadcb2; }
-.cover-art { height: 210mm; line-height: 0; }
-.cover-art img { width: 210mm; height: 210mm; object-fit: cover; display: block; }
-.cover-text { padding: 14mm 10mm 10mm 9mm; display: flex; flex-direction: column; background: linear-gradient(180deg, #111a3a, #080d20); }
+.cover { display: grid; grid-template-columns: 180mm 1fr; background: #080d20; color: #eadcb2; }
+.cover-art { height: 180mm; line-height: 0; }
+.cover-art img { width: 180mm; height: 180mm; object-fit: cover; display: block; }
+.cover-text { padding: 6mm 10mm 6mm 9mm; display: flex; flex-direction: column; background: linear-gradient(180deg, #111a3a, #080d20); }
 .cover-kicker { font-family: 'Cinzel', serif; letter-spacing: 0.2em; font-size: 7.5pt; color: #c9a243; text-transform: uppercase; }
 .cover-title { margin: 3mm 0 0; font-family: 'Cinzel', serif; font-size: 21pt; letter-spacing: 0.12em; color: #f3d98a; font-weight: 700; }
 .cover-year { font-family: 'Cinzel', serif; font-size: 30pt; color: #fff3c8; letter-spacing: 0.08em; margin-top: 1mm; }
@@ -328,16 +440,32 @@ body { font-family: 'Cormorant Garamond', Georgia, serif; color: #1c2340; -webki
 """
 
 
-def build(data, months, cover):
+FONTS = ROOT / "print" / "fonts"
+
+
+def font_faces():
+    """Cinzel and Cormorant Garamond (SIL Open Font License), kept in print/fonts so printing needs no network."""
+    faces = [("Cinzel", "normal", "Cinzel.woff2"), ("Cormorant Garamond", "normal", "CormorantGaramond.woff2"),
+             ("Cormorant Garamond", "italic", "CormorantGaramond-Italic.woff2")]
+    return "".join(
+        f"@font-face {{ font-family: '{fam}'; font-style: {style}; font-weight: 300 900; "
+        f"src: url('{(FONTS / f).as_uri()}') format('woff2'); }}"
+        for fam, style, f in faces
+    )
+
+
+def build(data, months, cover, special, bind_mm):
     ingress = sign_changes(data)
     pages = []
     if cover:
         pages.append(cover_page(data))
     for m in months:
         pages.append(month_page(data, m, ingress))
+    if special:
+        pages.append(special_page(data, ingress))
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Mercedonius AUC {data["aucYear"]}</title>
-<style>{CSS}</style></head><body>{''.join(pages)}</body></html>"""
+<style>{font_faces()}:root {{ --bind: {bind_mm}mm; }}{CSS}</style></head><body>{''.join(pages)}</body></html>"""
 
 
 if __name__ == "__main__":
@@ -346,8 +474,10 @@ if __name__ == "__main__":
     ap.add_argument("out")
     ap.add_argument("--months", default="1,2,3,4,5,6,7,8,9,10,11,12,13")
     ap.add_argument("--cover", action="store_true")
+    ap.add_argument("--special", action="store_true", help="add the Year Day / Leap Day page")
+    ap.add_argument("--bind", type=float, default=30, help="top binding margin in mm (default 30)")
     a = ap.parse_args()
     data = json.loads(Path(a.json).read_text(encoding="utf-8"))
     months = [int(x) for x in a.months.split(",") if x]
-    Path(a.out).write_text(build(data, months, a.cover), encoding="utf-8")
+    Path(a.out).write_text(build(data, months, a.cover, a.special, a.bind), encoding="utf-8")
     print("wrote", a.out)
