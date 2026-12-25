@@ -26,6 +26,7 @@ import {
   getSunTropicalSignForUtcDay,
   getMoonTropicalSign,
 } from '@lib/calendar-service';
+import { eclipseName, getNextEclipse, isEclipseYearCovered } from '@lib/eclipses';
 import { getWeekdayReferenceForDate, PLANET_GLYPHS } from '@data/astrology';
 import { useAccess } from './access-context';
 import {
@@ -130,11 +131,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
     return { last, next };
   }, [selectedDate]);
 
-  // Eclipse candidates for the selected year (illustrative list — labelled as such).
-  const eclipseCandidates = useMemo(
-    () => getEclipsesForYear(selectedDate.getUTCFullYear()).slice(0, 4),
-    [selectedDate]
-  );
+  // Real eclipses (NASA catalogue, 2021–2040) for the selected year.
+  const eclipseYear = selectedDate.getUTCFullYear();
+  const eclipsesThisYear = useMemo(() => getEclipsesForYear(eclipseYear), [eclipseYear]);
+  const nextEclipse = useMemo(() => getNextEclipse(selectedDate), [selectedDate]);
 
   // ── Panel definitions ────────────────────────────────────────────────────
   const panels = useMemo<Record<string, DialPanelData>>(() => {
@@ -183,9 +183,9 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
 
     const eclipseStatusText: Record<string, string> = {
       none: 'None',
-      solar: '☀️ Solar (candidate)',
-      lunar: '🌙 Lunar (candidate)',
-      both: '🌒🌙 Solar + Lunar (candidates)',
+      solar: '☀️ Solar eclipse today',
+      lunar: '🌙 Lunar eclipse today',
+      both: '☀️🌙 Solar + lunar eclipse today',
     };
 
     return {
@@ -277,20 +277,29 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
       eclipse: {
         icon: '🌑',
         title: 'Eclipse',
-        subtitle: 'Eclipse candidates for this date & year',
+        subtitle: `Eclipses in ${eclipseYear}`,
         rows: [
-          ['Status (this date)', eclipseStatusText[astroDay.eclipseStatus] ?? 'None'],
-          ...eclipseCandidates.map(
+          ['This date', eclipseStatusText[astroDay.eclipseStatus] ?? 'None'],
+          ...eclipsesThisYear.map(
             (e): [string, string] => [
-              e.type === 'solar' ? '☀️ Solar candidate' : '🌙 Lunar candidate',
-              `${e.date.getUTCFullYear()}-${String(e.date.getUTCMonth() + 1).padStart(2, '0')}-${String(e.date.getUTCDate()).padStart(2, '0')}`,
+              `${e.type === 'solar' ? '☀️' : '🌙'} ${eclipseName(e).replace(' Eclipse', '')}`,
+              `${e.date.toISOString().slice(0, 10)} · ${e.date.toISOString().slice(11, 16)} UTC`,
             ]
           ),
+          ...(eclipsesThisYear.length === 0
+            ? [['This year', isEclipseYearCovered(eclipseYear) ? 'None' : 'Outside 2021–2040'] as [string, string]]
+            : []),
+          [
+            'Next eclipse',
+            nextEclipse
+              ? `${eclipseName(nextEclipse)}, ${nextEclipse.date.toISOString().slice(0, 10)}`
+              : 'Not in catalogue (after 2040)',
+          ],
         ],
-        note: '⚠ Illustrative candidates — not real eclipse predictions.',
+        note: 'Source: NASA GSFC eclipse predictions (F. Espenak). Times are greatest eclipse in UTC; visibility depends on where you are.',
       },
     };
-  }, [selectedDate, viewMode, latitude, timeZone, isSouthernHemisphere, dayAstronomy, planetaryDay, traditionalSign, seasonInfo, eclipseCandidates]);
+  }, [selectedDate, viewMode, latitude, timeZone, isSouthernHemisphere, dayAstronomy, planetaryDay, traditionalSign, seasonInfo, eclipseYear, eclipsesThisYear, nextEclipse]);
 
   const panel = panels[activeSection];
 

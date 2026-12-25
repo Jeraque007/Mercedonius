@@ -9,7 +9,6 @@ import { getMoonEquatorialPosition, getMoonConstellation, getMoonPhase } from '.
 import { getConstellationByName } from './constellations';
 import { getAstronomicalEventsForDate } from '../eclipses';
 import { getComputedEventsInWindow } from '../events';
-import type { DataProvenance } from '../provenance';
 import type {
   CalendarDayWithAstronomy,
   ConstellationResult,
@@ -38,13 +37,9 @@ export function getCalendarDayWithAstronomy(date: Date, timeZone?: string): Cale
   // Moon's IAU constellation, computed from the Moon's current ecliptic longitude
   const moonConstResult: ConstellationResult = getMoonConstellation(date).constellationResult;
 
-  // Eclipse candidates — ILLUSTRATIVE by design (Point 4): the eclipse
-  // list is a fixed sample, not verified eclipse data; provenance makes
-  // that explicit everywhere it is displayed.
-  const eclipseEvents: AstronomicalEvent[] = getAstronomicalEventsForDate(
-    date,
-    date.getUTCFullYear()
-  ).map((e) => ({ ...e, provenance: 'illustrative' as DataProvenance }));
+  // Eclipses on this UTC day, from the NASA catalogue (provenance
+  // 'catalogue'; nothing is returned outside 2021–2040).
+  const eclipseEvents: AstronomicalEvent[] = getAstronomicalEventsForDate(date);
   const hasSolar = eclipseEvents.some((e) => e.type === 'solar_eclipse');
   const hasLunar = eclipseEvents.some((e) => e.type === 'lunar_eclipse');
   const eclipseStatus: CalendarDayWithAstronomy['eclipseStatus'] =

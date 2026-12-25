@@ -1,139 +1,181 @@
 /**
- * Eclipse Calculations
+ * Eclipses from the NASA catalogue
+ * ================================
  *
- * ⚠ ILLUSTRATIVE DATA (redesign Point 4) ⚠
- * The eclipse CANDIDATE LIST below is hard-coded presentation sample data —
- * dates repeat identically every year and magnitudes/durations are made up.
- * Nothing here is a real eclipse prediction. Consumers MUST surface the
- * 'illustrative' provenance of anything built from this module; do not
- * display it as fact. For computed (honest) events use lib/events.ts.
+ * Real eclipse predictions for 2021–2040, taken from NASA GSFC's tables
+ * (see lib/eclipse-catalogue.ts for sources). Outside those years the
+ * functions here return nothing instead of guessing; callers can check
+ * isEclipseYearCovered() to say so.
+ *
+ * Times: NASA prints greatest eclipse in Terrestrial Dynamical Time (TD).
+ * UTC = TD − ΔT, and ΔT is about 69–72 seconds over 2021–2040, so this
+ * module subtracts a fixed 70 s. The result is good to a few seconds,
+ * far finer than anything the app displays.
  */
 
 import type { AstronomicalEvent } from './astronomical-events';
-import { getMoonPhase } from './astronomy/moon-internal';
+import {
+  NASA_ECLIPSES,
+  NASA_ECLIPSE_SOURCE,
+  NASA_ECLIPSE_YEARS,
+  type NasaEclipse,
+} from './eclipse-catalogue';
 
-// Simple eclipse multiplier based on Moon phase
-// Solar eclipse: new moon near a lunar node
-// Lunar eclipse: full moon near a lunar node
+/** ΔT = TD − UTC, in seconds, for the catalogue's years. */
+export const DELTA_T_SECONDS = 70;
+
+const DAY_MS = 86_400_000;
 
 export interface EclipseEvent {
   type: 'solar' | 'lunar';
+  /** NASA's classification: total, annular, hybrid, partial or penumbral. */
+  subtype: NasaEclipse['type'];
+  /** The instant of greatest eclipse (UTC). */
   date: Date;
+  /** Solar: eclipse magnitude. Lunar: umbral magnitude (negative if penumbral). */
   magnitude: number;
   maxMagnitude: number;
+  /** Greatest eclipse, ms since the epoch (UTC). */
   maxTime: number;
+  /** Solar: central duration. Lunar: totality, or the partial phase if not total. */
   durationSeconds?: number;
+  /** NASA's region of visibility. */
   visibility: string;
+  /**
+   * Lunar: start and end of the umbral (partial) phase. Solar, and
+   * penumbral lunar eclipses: both equal greatest eclipse, because the
+   * catalogue gives no global contact times for them.
+   */
   startDate: Date;
   endDate: Date;
+  /** Total, annular or hybrid solar eclipses, and total lunar eclipses. */
   isMajor: boolean;
+  saros: number;
+  source: string;
 }
 
-/**
- * Check if a date is near a major eclipse event.
- * Uses Moon phase as a proxy for eclipse likelihood.
- */
-export function getEclipseStatus(date: Date): {
-  hasEclipse: boolean;
-  eclipseType: 'none' | 'solar' | 'lunar';
-  magnitude: number;
-} {
-  const phase = getMoonPhase(date);
-  const illumination = phase.illumination;
+/** Converts a NASA TD timestamp to the UTC instant. */
+export function tdToUtc(td: string): Date {
+  return new Date(Date.parse(`${td}Z`) - DELTA_T_SECONDS * 1000);
+}
 
-  // New moon: potential solar eclipse (possibility flag only — the
-  // magnitude is NOT computed, so it is reported as 0 instead of invented).
-  if (phase.phase === 'New Moon' && illumination < 5) {
-    return {
-      hasEclipse: true,
-      eclipseType: 'solar',
-      magnitude: 0,
-    };
-  }
+function toEclipseEvent(e: NasaEclipse): EclipseEvent {
+  const max = tdToUtc(e.td);
+  let durationSeconds: number | undefined;
+  let start = max;
+  let end = max;
 
-  // Full moon: potential lunar eclipse (same honesty rule as above).
-  if (phase.phase === 'Full Moon' && illumination > 95) {
-    return {
-      hasEclipse: true,
-      eclipseType: 'lunar',
-      magnitude: 0,
-    };
+  if (e.kind === 'solar') {
+    durationSeconds = e.centralDurationSeconds ?? undefined;
+  } else {
+    durationSeconds = e.totalDurationSeconds ?? e.partialDurationSeconds ?? undefined;
+    if (e.partialDurationSeconds != null) {
+      const half = (e.partialDurationSeconds * 1000) / 2;
+      start = new Date(max.getTime() - half);
+      end = new Date(max.getTime() + half);
+    }
   }
 
   return {
-    hasEclipse: false,
-    eclipseType: 'none',
-    magnitude: 0,
+    type: e.kind,
+    subtype: e.type,
+    date: max,
+    magnitude: e.magnitude,
+    maxMagnitude: e.magnitude,
+    maxTime: max.getTime(),
+    durationSeconds,
+    visibility: e.region,
+    startDate: start,
+    endDate: end,
+    isMajor: e.kind === 'solar' ? e.type !== 'partial' : e.type === 'total',
+    saros: e.saros,
+    source: NASA_ECLIPSE_SOURCE.name,
   };
 }
 
-/**
- * Get eclipse events for a given year.
- *
- * ⚠ ILLUSTRATIVE: the candidate list (dates + magnitudes + durations +
- * visibility strings) below is hard-coded sample content that repeats
- * identically every year. Label accordingly; never present as prediction.
- */
+const ALL_ECLIPSES: readonly EclipseEvent[] = NASA_ECLIPSES.map(toEclipseEvent);
+
+/** True when the NASA catalogue covers every eclipse of this Gregorian year. */
+export function isEclipseYearCovered(year: number): boolean {
+  return year >= NASA_ECLIPSE_YEARS.first && year <= NASA_ECLIPSE_YEARS.last;
+}
+
+/** All catalogued eclipses whose greatest eclipse falls in this UTC year. */
 export function getEclipses(year: number): EclipseEvent[] {
-  const eclipses: EclipseEvent[] = [];
+  return ALL_ECLIPSES.filter((e) => e.date.getUTCFullYear() === year);
+}
 
-  // These are approximate eclipse dates for demonstration purposes
-  const eclipseCandidates = [
-    { month: 0, day: 15, type: 'lunar' as const, magnitude: 0.3 },
-    { month: 0, day: 30, type: 'solar' as const, magnitude: 0.6 },
-    { month: 5, day: 14, type: 'lunar' as const, magnitude: 0.15 },
-    { month: 5, day: 29, type: 'solar' as const, magnitude: 0.85 },
-    { month: 10, day: 28, type: 'lunar' as const, magnitude: 0.6 },
-    { month: 11, day: 14, type: 'solar' as const, magnitude: 0.4 },
-  ];
+/** The first catalogued eclipse at or after `date`, or null past 2040. */
+export function getNextEclipse(date: Date): EclipseEvent | null {
+  return ALL_ECLIPSES.find((e) => e.maxTime >= date.getTime()) ?? null;
+}
 
-  for (const e of eclipseCandidates) {
-    const eclipseType = e.type === 'lunar' ? 'lunar' : 'solar';
-    const date = new Date(Date.UTC(year, e.month, e.day));
+/** Catalogued eclipses whose greatest eclipse falls on this UTC day. */
+export function getEclipsesOnUtcDay(date: Date): EclipseEvent[] {
+  const dayStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  return ALL_ECLIPSES.filter((e) => e.maxTime >= dayStart && e.maxTime < dayStart + DAY_MS);
+}
 
-    const eclipse: EclipseEvent = {
-      type: eclipseType,
-      date,
-      magnitude: e.magnitude,
-      maxMagnitude: e.magnitude,
-      maxTime: date.getTime(),
-      durationSeconds: e.type === 'lunar' ? 2520 : 180,
-      visibility: eclipseType === 'lunar' ? 'Global (night side of Earth)' : 'Localized (path of totality)',
-      startDate: new Date(date.getTime() - 3600000),
-      endDate: new Date(date.getTime() + 3600000),
-      isMajor: e.magnitude > 0.5,
-    };
-    eclipses.push(eclipse);
+const SUBTYPE_NAMES: Record<NasaEclipse['type'], string> = {
+  total: 'Total',
+  annular: 'Annular',
+  hybrid: 'Hybrid',
+  partial: 'Partial',
+  penumbral: 'Penumbral',
+};
+
+/** e.g. "Total Solar Eclipse", "Penumbral Lunar Eclipse". */
+export function eclipseName(e: Pick<EclipseEvent, 'type' | 'subtype'>): string {
+  return `${SUBTYPE_NAMES[e.subtype]} ${e.type === 'solar' ? 'Solar' : 'Lunar'} Eclipse`;
+}
+
+function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+function formatUtcTime(d: Date): string {
+  return `${d.toISOString().slice(11, 16)} UTC`;
+}
+
+/** One-line summary: time, magnitude, duration and where it is seen. */
+export function describeEclipse(e: EclipseEvent): string {
+  const parts = [`Greatest eclipse ${formatUtcTime(e.date)}`];
+  parts.push(
+    e.type === 'solar'
+      ? `magnitude ${e.magnitude.toFixed(3)}`
+      : `umbral magnitude ${e.magnitude.toFixed(3)}`
+  );
+  if (e.durationSeconds != null) {
+    const what =
+      e.type === 'solar'
+        ? e.subtype === 'annular'
+          ? 'annular phase'
+          : 'totality'
+        : e.subtype === 'total'
+          ? 'totality'
+          : 'partial phase';
+    parts.push(`${what} ${formatDuration(e.durationSeconds)}`);
   }
-
-  return eclipses;
+  return `${parts.join(', ')}. Visible from: ${e.visibility}. Source: ${e.source}.`;
 }
 
 /**
- * Get astronomical events for a given date, including eclipses.
+ * Eclipse events on the UTC day of `date`. `year` is kept for callers
+ * that pass it; the day alone decides the result.
  */
-export function getAstronomicalEventsForDate(date: Date, year: number): AstronomicalEvent[] {
-  const events: AstronomicalEvent[] = [];
-  const eclipse = getEclipseStatus(date);
-
-  if (eclipse.hasEclipse) {
-    const type = eclipse.eclipseType === 'lunar' ? 'lunar_eclipse' : 'solar_eclipse';
-    events.push({
-      type,
-      date,
-      utcTime: date.getTime(),
-      label:
-        eclipse.eclipseType === 'lunar'
-          ? 'Lunar Eclipse (illustrative candidate)'
-          : 'Solar Eclipse (illustrative candidate)',
-      icon: eclipse.eclipseType === 'lunar' ? '🌕🌎' : '🌑☀️',
-      isMajor: false,
-      provenance: 'illustrative',
-      detail:
-        'Sample candidate from a fixed illustrative list — NOT verified eclipse data. ' +
-        'Real predictions require a validated catalogue (e.g. NASA GSFC eclipse predictions).',
-    });
-  }
-
-  return events;
+export function getAstronomicalEventsForDate(date: Date, _year?: number): AstronomicalEvent[] {
+  return getEclipsesOnUtcDay(date).map((e) => ({
+    type: e.type === 'solar' ? 'solar_eclipse' : 'lunar_eclipse',
+    date: e.date,
+    utcTime: e.maxTime,
+    label: eclipseName(e),
+    icon: e.type === 'solar' ? '🌑☀️' : '🌕🌎',
+    isMajor: e.isMajor,
+    provenance: 'catalogue',
+    detail: describeEclipse(e),
+  }));
 }

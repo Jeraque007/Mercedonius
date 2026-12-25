@@ -33,18 +33,7 @@ export interface SolarEvent {
   exactTime: number;
 }
 
-export interface EclipseEvent {
-  type: 'solar' | 'lunar';
-  date: Date;
-  magnitude: number;
-  maxMagnitude: number;
-  maxTime: number;
-  durationSeconds?: number;
-  visibility: string;
-  startDate: Date;
-  endDate: Date;
-  isMajor: boolean;
-}
+export type { EclipseEvent } from './eclipses';
 
 // ──────────────────────────────────────────────
 // Seasonal events

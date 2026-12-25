@@ -102,12 +102,14 @@ begins on the same weekday**, every year.
 - **Astronomy for a date**: computed for that same real day in both
   Mercedonius and Gregorian views (as in the Mercedonius workbook), never for
   the Gregorian date that merely shares the month name.
-- **Not yet replaced**: the eclipse list is an illustrative sample, not
-  verified eclipse predictions (see `lib/eclipses.ts`).
+- **Eclipses**: real NASA GSFC predictions for 2021–2040, stored in
+  `lib/eclipse-catalogue.ts` with source links. NASA gives times in TD;
+  the app shows UTC = TD − 70 s. Outside 2021–2040 the app says the year is
+  not covered instead of guessing.
 
 ## 8. Astronomy classification reminder (context, not rules)
 
 Real computed values (Meeus-style): solar/lunar positions, rising/ascendant.
 Sourced static tables: IAU constellation boundaries, planetary orbital
-elements, weekday/Chaldean content. Hard-coded illustrative data (flagged, to
-be replaced later): eclipse catalog, fixed equinox/solstice instants.
+elements, weekday/Chaldean content. Sourced catalogue data: NASA eclipse predictions
+2021–2040.
