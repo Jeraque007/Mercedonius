@@ -30,3 +30,6 @@ yarn-error.log*
 build_output*.txt
 tsc_output.txt
 build_error.log
+
+# Generated print files
+print/output/
