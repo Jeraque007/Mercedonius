@@ -27,9 +27,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
     const notificationUrl = event.notification.data && event.notification.data.url;
-    const target = new URL(notificationUrl || '/calendar?view=mercedonius', self.location.origin);
+    const target = new URL(notificationUrl || '/calendar', self.location.origin);
     if (target.origin !== self.location.origin) {
-      target.href = new URL('/calendar?view=mercedonius', self.location.origin).href;
+      target.href = new URL('/calendar', self.location.origin).href;
     }
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {

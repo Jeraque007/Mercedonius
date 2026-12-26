@@ -10,6 +10,8 @@
 import React, { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@lib/supabase';
 import { saveUserProfile } from '@lib/user-profile';
+import { emailDomain, writePendingEmail } from '@lib/sign-in-code';
+import { SignInCodeForm } from './sign-in-code';
 
 const GENERIC_OR_FICTITIOUS_DOMAINS = new Set([
   'example.com',
@@ -35,9 +37,8 @@ const GENERIC_OR_FICTITIOUS_DOMAINS = new Set([
 const EMAIL_FORMAT = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function looksGenericOrFictitious(email: string): boolean {
-  const match = EMAIL_FORMAT.exec(email.trim());
-  if (!match) return true;
-  const domain = match[1].toLowerCase();
+  if (!EMAIL_FORMAT.test(email.trim())) return true;
+  const domain = emailDomain(email);
   if (GENERIC_OR_FICTITIOUS_DOMAINS.has(domain)) return true;
   if (domain.endsWith('.test') || domain.endsWith('.invalid') || domain.endsWith('.localhost'))
     return true;
@@ -62,6 +63,7 @@ export function OfficialEmailSection() {
       setEmail(userEmail);
       const saveError = await saveUserProfile(supabase, userId, userEmail, {});
       if (saveError) {
+        setStatus('error');
         setError(`Could not save your email to your profile: ${saveError.message}`);
         return;
       }
@@ -126,17 +128,16 @@ export function OfficialEmailSection() {
     setError(null);
     const { error: authError } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/my-sky` },
     });
     if (authError) {
       setStatus('error');
-      setError(`Could not send the sign-in link: ${authError.message}`);
+      setError(`Could not send the sign-in code: ${authError.message}`);
       return;
     }
 
     setStatus('awaiting_confirmation');
     setConfirm('');
-    setNotice('Check your email and open the sign-in link to verify your address and save it to your profile.');
+    writePendingEmail(email.trim());
   };
 
   return (
@@ -151,7 +152,7 @@ export function OfficialEmailSection() {
         Official Email Address
       </h2>
       <p style={{ color: '#94a3b8', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-        Add a real email address for birthday reminders. A secure sign-in link
+        Add a real email address for birthday reminders. A sign-in code
         will verify the address before it is saved to your private profile.
       </p>
       {emailOnFile && (
@@ -165,6 +166,9 @@ export function OfficialEmailSection() {
           Signed in as {signedInEmail}
         </p>
       )}
+      {status === 'awaiting_confirmation' ? (
+        <SignInCodeForm email={email.trim()} onRestart={() => setStatus('idle')} />
+      ) : (
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', maxWidth: 360 }}>
         <input
           type="email"
@@ -228,7 +232,7 @@ export function OfficialEmailSection() {
             fontSize: '0.9rem',
           }}
         >
-          {status === 'saving' ? 'Sending link…' : status === 'awaiting_confirmation' ? 'Check your email' : status === 'saved' ? 'Verified and saved' : 'Verify and save email'}
+          {status === 'saving' ? 'Sending code…' : status === 'saved' ? 'Verified and saved' : 'Verify and save email'}
         </button>
         {status === 'saved' && (
           <p style={{ color: '#4ade80', fontSize: '0.85rem', margin: 0 }}>
@@ -236,6 +240,7 @@ export function OfficialEmailSection() {
           </p>
         )}
       </form>
+      )}
     </div>
   );
 }

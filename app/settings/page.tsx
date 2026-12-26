@@ -21,7 +21,8 @@ export default function SettingsPage(): React.JSX.Element {
   } =
     useSettings();
 
-  const goBack = () => router.push('/my-sky');
+  // Settings opens from several pages: go back to the one the user came from.
+  const goBack = () => (window.history.length > 1 ? router.back() : router.push('/calendar'));
 
   const VIEW_MODES: Array<{ value: ViewMode; label: string }> = [
     { value: 'dual', label: 'Dual (Mercedonius + Gregorian)' },

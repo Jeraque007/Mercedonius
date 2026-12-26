@@ -15,6 +15,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@lib/supabase';
+import { readPendingEmail, writePendingEmail } from '@lib/sign-in-code';
+import { SignInCodeForm } from './sign-in-code';
 import { PLAN_PRICES_USD, TRIAL_DAYS, type AccessReason, type PlanId, type SubscriptionStatus } from '@lib/access-rules';
 
 export interface AccessInfo {
@@ -290,7 +292,9 @@ function Paywall({ onClose }: { onClose: () => void }) {
 
 function SignInForm() {
   const [email, setEmail] = useState('');
-  const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
+  // The address a code was sent to. Survives the phone closing the app meanwhile.
+  const [sentTo, setSentTo] = useState<string | null>(() => readPendingEmail());
+  const [status, setStatus] = useState<'idle' | 'sending'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
@@ -301,24 +305,17 @@ function SignInForm() {
     setError(null);
     const { error: authError } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: window.location.href },
     });
+    setStatus('idle');
     if (authError) {
-      setStatus('idle');
-      setError(`Could not send the sign-in link: ${authError.message}`);
+      setError(`Could not send the sign-in code: ${authError.message}`);
       return;
     }
-    setStatus('sent');
+    writePendingEmail(email.trim());
+    setSentTo(email.trim());
   };
 
-  if (status === 'sent') {
-    return (
-      <p role="status" style={{ color: '#fcd34d', fontSize: '0.95rem', lineHeight: 1.5 }}>
-        Check your email for a sign-in link from Mercedonius and open it on this device. Your free
-        trial starts when you sign in.
-      </p>
-    );
-  }
+  if (sentTo) return <SignInCodeForm email={sentTo} onRestart={() => setSentTo(null)} />;
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
@@ -349,7 +346,7 @@ function SignInForm() {
       </label>
       {error && <p role="alert" style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>{error}</p>}
       <button type="submit" style={goldButton} disabled={status === 'sending'}>
-        {status === 'sending' ? 'Sending link…' : 'Email me a sign-in link'}
+        {status === 'sending' ? 'Sending code…' : 'Email me a sign-in code'}
       </button>
     </form>
   );

@@ -21,7 +21,7 @@ daily reminder sender.
 
 ## How a payment becomes access
 
-1. The user signs in with an email link (Supabase). The first sign-in creates
+1. The user signs in by typing a code sent to their email (Supabase). The first sign-in creates
    their `subscriptions` row and starts the 15-day trial.
 2. "Monthly" or "Annual" calls `/api/payfast/initiate`, which records a
    pending row in `payments` (with the expected amount in rand) and returns
@@ -58,8 +58,15 @@ paid month.
       `user_id` on push_subscriptions).
 - [ ] Authentication → URL configuration: set the Site URL to the production
       address and add `https://<your-domain>/**` to the allowed redirect URLs.
-      Sign-in links return the user to the page they started from.
-- [ ] Email sign-in (magic link) enabled.
+- [ ] Authentication → Emails → SMTP Settings: connect a mail service whose
+      sender address is on your own domain. Without it, sign-in emails fail.
+- [ ] Authentication → Emails → Templates: in **both** "Confirm sign up" (new
+      users) and "Magic Link" (returning users), send the code `{{ .Token }}`
+      and remove the link `{{ .ConfirmationURL }}`. The app asks for a code. A
+      link signs in whichever browser the mail app opens, not the installed app,
+      and mail scanners that open links can use it up first.
+- [ ] Email sign-in enabled, and the hourly email limit (Rate Limits) high
+      enough for the visitors you expect.
 
 ### 3. Vercel environment variables
 

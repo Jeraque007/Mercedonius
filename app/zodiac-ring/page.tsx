@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { nextPage, previousPage } from '@lib/page-order';
 import { ZodiacRing } from '../components/zodiac-ring';
 import {
   convertGregorianTo13Month,
@@ -44,8 +45,8 @@ export default function ZodiacRingPage(): React.JSX.Element {
     return `${c.icon} ${c.name} (IAU) · λ ${lon.toFixed(1)}°`;
   }, [zodiacSystem, selectedDate, dayAstronomy]);
 
-  const goBack = () => router.push('/calendar');
-  const goNext = () => router.push('/local-sky');
+  const goBack = () => router.push(previousPage('/zodiac-ring'));
+  const goNext = () => router.push(nextPage('/zodiac-ring'));
 
   return (
     <div className="zodiac-ring-page page-container" style={{ padding: '1.5rem', maxWidth: 900, margin: '0 auto', minHeight: '100vh' }}>

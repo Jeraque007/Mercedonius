@@ -3,7 +3,7 @@
   "name": "Mercedonius 13-Month Calendar",
   "short_name": "Mercedonius",
   "description": "A full-screen 13-month Mercedonius calendar.",
-  "start_url": "/calendar?view=mercedonius",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

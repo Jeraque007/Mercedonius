@@ -44,6 +44,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [viewMode, setViewMode] = useState<ViewMode>('dual');
   const [zodiacSystem, setZodiacSystem] = useState<ZodiacSystem>('iau');
 
+  // The installed app opens in the Mercedonius view; the browser opens in dual.
+  useEffect(() => {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (standalone) setViewMode('mercedonius');
+  }, []);
+
   const setLocation = useCallback((nextLocation: AppLocation) => {
     setCurrentLocation(nextLocation);
     setLocationStatus(

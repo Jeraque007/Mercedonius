@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { nextPage, previousPage } from '@lib/page-order';
 import { LocalSkyPanel } from '../components/local-sky-panel';
 import { getLocalSky } from '@lib/calendar-service';
 import { useSettings } from '../components/settings-context';
@@ -31,8 +32,8 @@ export default function LocalSkyPage(): React.JSX.Element {
     [civilDate, location]
   );
 
-  const goBack = () => router.push('/zodiac-ring');
-  const goNext = () => router.push('/my-sky');
+  const goBack = () => router.push(previousPage('/local-sky'));
+  const goNext = () => router.push(nextPage('/local-sky'));
 
   return (
     <div className="local-sky-page page-container" style={{ padding: '1.5rem', maxWidth: 900, margin: '0 auto', minHeight: '100vh' }}>

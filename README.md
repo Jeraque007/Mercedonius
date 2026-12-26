@@ -44,7 +44,7 @@ through regional search instead.
 ## Install the Mercedonius calendar
 
 The Calendar page can be installed as a standalone PWA from a supported
-browser. Its manifest launches `/calendar?view=mercedonius`, opens in
+browser. Its manifest launches the home page (`/`), opens in
 standalone display mode, and provides 180×180 Apple touch and 192×192/512×512
 PNG icons. Use **Install app** for browser/device-specific instructions; where
 the browser exposes a native install prompt, it is offered there as well.

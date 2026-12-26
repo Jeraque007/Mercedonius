@@ -11,6 +11,7 @@ import { ProvenanceLegend } from '../components/provenance-badge';
 import { PwaInstallGuide } from '../components/pwa-install-guide';
 import { DailyReminder } from '../components/daily-reminder';
 import { getNextEvent } from '@lib/events';
+import { isOldAppLaunch, nextPage, previousPage } from '@lib/page-order';
 import {
   getSunConstellation,
   getMoonIconForDate,
@@ -70,8 +71,8 @@ export default function CalendarPage(): React.JSX.Element {
   const weekdaySymbolism =
     WEEKDAY_SYMBOLISM[String(isoWeekday) as keyof typeof WEEKDAY_SYMBOLISM];
 
-  const goBack = () => router.push('/my-sky');
-  const goNext = () => router.push('/zodiac-ring');
+  const goBack = () => router.push(previousPage('/calendar'));
+  const goNext = () => router.push(nextPage('/calendar'));
   const closeImage = () => setExpandedImage(null);
   // Opening a day's details is a paid feature; browsing months stays open.
   const selectCalendarDay = access.guard((date: Date, trigger: HTMLButtonElement) => {
@@ -128,6 +129,10 @@ export default function CalendarPage(): React.JSX.Element {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
+    if (isOldAppLaunch(window.location.search, window.location.hash)) {
+      router.replace('/');
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     if (params.get('view') === 'mercedonius') {
       setViewMode('mercedonius');
@@ -152,7 +157,7 @@ export default function CalendarPage(): React.JSX.Element {
     setDetailsView('mercedonius');
     setSelectedDate(calendarDateInstant({ year, month, day }));
     setPendingDeepLinkOpen(true);
-  }, [setViewMode]);
+  }, [router, setViewMode]);
   // A reminder link opens that day's details once access is known.
   useEffect(() => {
     if (!pendingDeepLinkOpen || access.loading) return;

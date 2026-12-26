@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { nextPage, previousPage } from '@lib/page-order';
 import { MySkySection } from '../components/birth-sky';
 import { useSettings } from '../components/settings-context';
 import { OfficialEmailSection } from '../components/official-email-section';
@@ -41,8 +42,8 @@ export default function MyskyPage(): React.JSX.Element {
     return () => clearInterval(id);
   }, []);
 
-  const goBack = () => router.push('/calendar');
-  const goNext = () => router.push('/zodiac-ring');
+  const goBack = () => router.push(previousPage('/my-sky'));
+  const goHome = () => router.push(nextPage('/my-sky'));
   const goSettings = () => router.push('/settings');
 
   return (
@@ -68,11 +69,11 @@ export default function MyskyPage(): React.JSX.Element {
           </button>
           <button
             type="button"
-            onClick={goNext}
+            onClick={goHome}
             className="nav-btn"
             style={{ padding: '0.5rem 1rem', background: '#1e293b', color: '#e2e8f0', border: '1px solid #475569', borderRadius: '6px', cursor: 'pointer' }}
           >
-            Next →
+            Home
           </button>
         </div>
       </nav>
