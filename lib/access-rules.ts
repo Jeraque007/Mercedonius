@@ -5,7 +5,8 @@
  * tested. The server stores one AccessRecord per signed-in user in the
  * Supabase `subscriptions` table; see supabase/20261223_access.sql.
  *
- *  - Every account gets one 15-day free trial, starting at first sign-in.
+ *  - Each person gets one 15-day free trial, starting at first sign-in.
+ *    lib/trial-guard.ts explains when a new account gets none.
  *  - Monthly plan: PayFast recurring billing. Each successful charge extends
  *    `paid_through` by one month. A short grace period covers PayFast
  *    charging a little after the period ends.
@@ -13,6 +14,8 @@
  *  - Paying early never loses time: an extension starts from whichever is
  *    later, now or the current `paid_through`.
  */
+
+import type { TrialDenied } from './trial-guard';
 
 export type PlanId = 'monthly' | 'annual';
 export type SubscriptionStatus = 'active' | 'cancelled';
@@ -31,6 +34,8 @@ export interface AccessRecord {
   plan: PlanId | null;
   paid_through: string | null;
   subscription_status: SubscriptionStatus | null;
+  /** Why this account got no trial; null or absent when it had one. */
+  trial_denied?: TrialDenied | null;
 }
 
 export type AccessReason = 'subscription' | 'trial' | 'none';
@@ -42,6 +47,7 @@ export interface AccessState {
   paidThrough: string | null;
   plan: PlanId | null;
   subscriptionStatus: SubscriptionStatus | null;
+  trialDenied: TrialDenied | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,11 +75,13 @@ export function evaluateAccess(record: AccessRecord, now: Date): AccessState {
     paidThrough: record.paid_through,
     plan: record.plan,
     subscriptionStatus: record.subscription_status,
+    trialDenied: record.trial_denied ?? null,
   };
   const paidEnd = paidAccessEnd(record);
   if (paidEnd && now < paidEnd) return { ...base, hasAccess: true, reason: 'subscription' };
   const trialEnd = new Date(record.trial_ends_at);
-  if (!Number.isNaN(trialEnd.getTime()) && now < trialEnd) {
+  // A refused account never counts as on trial, even if the database clock runs ahead.
+  if (!record.trial_denied && !Number.isNaN(trialEnd.getTime()) && now < trialEnd) {
     return { ...base, hasAccess: true, reason: 'trial' };
   }
   return { ...base, hasAccess: false, reason: 'none' };

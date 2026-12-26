@@ -8,7 +8,7 @@
  * buttons and open the subscribe window. Nothing here can grant access.
  *
  *  - Signed out, or trial over and not subscribed → view only.
- *  - First sign-in starts the 15-day free trial (no card).
+ *  - First sign-in starts the 15-day free trial (no card), one per person.
  *  - Monthly ($2.99, renews monthly) or annual ($29.99 once-off) via PayFast.
  */
 
@@ -16,6 +16,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Session } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@lib/supabase';
 import { readPendingEmail, writePendingEmail } from '@lib/sign-in-code';
+import { noAccessMessage, type TrialDenied } from '@lib/trial-guard';
 import { SignInCodeForm } from './sign-in-code';
 import { PLAN_PRICES_USD, TRIAL_DAYS, type AccessReason, type PlanId, type SubscriptionStatus } from '@lib/access-rules';
 
@@ -29,6 +30,8 @@ export interface AccessInfo {
   plan: PlanId | null;
   subscriptionStatus: SubscriptionStatus | null;
   feedUrl: string | null;
+  /** Why this account got no free trial, if it got none. */
+  trialDenied: TrialDenied | null;
 }
 
 interface AccessContextValue extends AccessInfo {
@@ -56,6 +59,7 @@ const SIGNED_OUT: AccessInfo = {
   plan: null,
   subscriptionStatus: null,
   feedUrl: null,
+  trialDenied: null,
 };
 
 const AccessContext = createContext<AccessContextValue | null>(null);
@@ -322,6 +326,8 @@ function SignInForm() {
       <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.9rem', lineHeight: 1.5 }}>
         You can look around freely. To click into days, use the sundial, get daily phone reminders
         and more, sign in with your email. You get {TRIAL_DAYS} days of full access, with no card needed.
+        One free trial per person. To check this, we keep a scrambled record of your email, device
+        and internet connection. <a href="/terms#free-trial" style={{ color: '#D4AF37' }}>Details</a>
       </p>
       <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
         Email address
@@ -377,7 +383,7 @@ function PlanChoice() {
       ? 'Your monthly subscription is active.'
       : `You have access until ${formatAccessDate(access.paidThrough)}.`;
   } else {
-    statusLine = 'Your free trial has ended. Choose a plan to unlock everything again.';
+    statusLine = `${noAccessMessage(access.trialDenied)} Choose a plan to unlock everything.`;
   }
 
   return (
@@ -426,7 +432,7 @@ export function AccessBanner() {
   const text = access.reason === 'trial'
     ? `Free trial: ${daysLeft(access.trialEndsAt)} day${daysLeft(access.trialEndsAt) === 1 ? '' : 's'} left`
     : access.signedIn
-      ? 'View only — your free trial has ended'
+      ? `View only. ${noAccessMessage(access.trialDenied)}`
       : `View only — sign in for a ${TRIAL_DAYS}-day free trial`;
   const action = access.reason === 'trial' ? 'See plans' : access.signedIn ? 'Subscribe' : 'Start free trial';
 
@@ -566,7 +572,9 @@ export function AccountSection() {
         ? `Monthly subscription cancelled. Access until ${formatAccessDate(access.paidThrough)}.`
         : `Annual access until ${formatAccessDate(access.paidThrough)}.`;
   } else {
-    status = 'View only. Your trial or subscription has ended.';
+    status = access.paidThrough
+      ? 'View only. Your subscription has ended.'
+      : `View only. ${noAccessMessage(access.trialDenied)}`;
   }
 
   const webcalUrl = access.feedUrl ? access.feedUrl.replace(/^https?:/, 'webcal:') : null;

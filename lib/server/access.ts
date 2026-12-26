@@ -1,12 +1,20 @@
 import 'server-only';
 
+import { createHmac } from 'node:crypto';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import {
   evaluateAccess,
-  trialEndsAt,
+  TRIAL_DAYS,
   type AccessRecord,
   type AccessState,
 } from '../access-rules';
+import {
+  canonicalEmail,
+  isDisposableEmail,
+  networkOf,
+  noAccessMessage,
+  TRIALS_PER_IP_PER_DAY,
+} from '../trial-guard';
 
 /**
  * Server-side Supabase access (service role — bypasses row level security).
@@ -38,27 +46,60 @@ export async function getRequestUser(db: SupabaseClient, req: Request): Promise<
   return data.user;
 }
 
-const ACCESS_COLUMNS = 'trial_ends_at,plan,paid_through,subscription_status,feed_token';
+const ACCESS_COLUMNS = 'trial_ends_at,plan,paid_through,subscription_status,trial_denied,feed_token';
 
 export interface StoredAccessRecord extends AccessRecord {
   feed_token: string;
 }
 
+/** Keyed hash, so the database never holds the email, device marker or IP itself. */
+function guardKey(kind: 'email' | 'device' | 'ip', value: string): string {
+  return createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    .update(`mercedonius-trial:${kind}:${value}`)
+    .digest('hex');
+}
+
 /**
- * Read the user's access record, creating it on first sign-in. Creating the
- * row starts the 15-day trial; the insert is ignored if a row already exists,
- * so each account gets exactly one trial.
+ * Start the user's 15-day trial if they are allowed one. Only /api/access
+ * calls this, because only that route knows the device. Does nothing for an
+ * account that already has its answer, apart from remembering the device.
+ */
+export async function startTrialIfAllowed(
+  db: SupabaseClient,
+  user: User,
+  device: string,
+  ip: string | null,
+): Promise<void> {
+  const email = user.email ?? user.id;
+  const network = networkOf(ip);
+  const { error } = await db.rpc('start_trial', {
+    p_user_id: user.id,
+    p_email_key: guardKey('email', canonicalEmail(email)),
+    p_device_key: guardKey('device', device),
+    p_ip_key: network ? guardKey('ip', network) : null,
+    p_disposable: isDisposableEmail(email),
+    p_trial_days: TRIAL_DAYS,
+    p_ip_daily_limit: TRIALS_PER_IP_PER_DAY,
+  });
+  if (error) throw new Error(`Could not start the trial: ${error.message}`);
+}
+
+/**
+ * Read the user's access record, creating it if missing. A row created here
+ * has no trial yet ('pending'), so no other route can be used to skip the
+ * checks in startTrialIfAllowed().
  */
 export async function ensureAccessRecord(db: SupabaseClient, userId: string, now = new Date()): Promise<StoredAccessRecord> {
   const { error: insertError } = await db.from('subscriptions').upsert(
     {
       user_id: userId,
       trial_started_at: now.toISOString(),
-      trial_ends_at: trialEndsAt(now).toISOString(),
+      trial_ends_at: now.toISOString(),
+      trial_denied: 'pending',
     },
     { onConflict: 'user_id', ignoreDuplicates: true },
   );
-  if (insertError) throw new Error(`Could not start the trial: ${insertError.message}`);
+  if (insertError) throw new Error(`Could not create access: ${insertError.message}`);
 
   const { data, error } = await db
     .from('subscriptions')
@@ -69,7 +110,7 @@ export async function ensureAccessRecord(db: SupabaseClient, userId: string, now
   return data as StoredAccessRecord;
 }
 
-/** Access state for a user, starting their trial if this is their first visit. */
+/** Access state for a user. */
 export async function getUserAccess(db: SupabaseClient, userId: string, now = new Date()): Promise<AccessState & { feedToken: string }> {
   const record = await ensureAccessRecord(db, userId, now);
   return { ...evaluateAccess(record, now), feedToken: record.feed_token };
@@ -91,7 +132,7 @@ export async function requireAccess(
   if (!access.hasAccess) {
     return {
       response: Response.json(
-        { error: 'Your free trial has ended. Subscribe to keep using this feature.', code: 'no_access' },
+        { error: `${noAccessMessage(access.trialDenied)} Subscribe to use this feature.`, code: 'no_access' },
         { status: 403 },
       ),
     };

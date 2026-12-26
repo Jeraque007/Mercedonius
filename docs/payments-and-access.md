@@ -19,10 +19,39 @@ Every paid API route checks again on the server:
 `/api/push-subscriptions`, `/api/location/search`, `/mercedonius.ics`, and the
 daily reminder sender.
 
+## One free trial per person
+
+`/api/access` asks the database function `start_trial()` for a trial when an
+account first signs in. No trial is given when:
+
+| `subscriptions.trial_denied` | Meaning |
+|---|---|
+| `device` | Another account already used a trial on this device (random cookie, not readable by page scripts). |
+| `email` | The same inbox used one, ignoring capitals, `+tags` and Gmail dots. |
+| `disposable` | A known throwaway email service (list in `lib/trial-guard.ts`). |
+| `busy_network` | 10 trials already started from this connection in 24 hours. Checked again on the next visit. |
+| `pending` | Row made by another route; decided on the next `/api/access` call. |
+
+These people can still sign in and subscribe. Existing accounts keep the trial
+they have; their devices are remembered on their next visit. `trial_claims` holds
+keyed hashes only. The key is `SUPABASE_SERVICE_ROLE_KEY`, so changing that key
+makes the guard forget earlier trials.
+
+Clearing the browser's data, or using another browser or device with a real new
+email address, still gets a new trial. Asking for a card would be the next step.
+
+To give someone a trial by hand, run this in the Supabase SQL editor:
+
+```sql
+update public.subscriptions
+set trial_ends_at = now() + interval '15 days', trial_denied = null
+where user_id = (select id from auth.users where email = 'person@example.com');
+```
+
 ## How a payment becomes access
 
 1. The user signs in by typing a code sent to their email (Supabase). The first sign-in creates
-   their `subscriptions` row and starts the 15-day trial.
+   their `subscriptions` row and starts the 15-day trial, if they are allowed one.
 2. "Monthly" or "Annual" calls `/api/payfast/initiate`, which records a
    pending row in `payments` (with the expected amount in rand) and returns
    signed PayFast form fields. The buyer's account email and user id are sent
@@ -56,6 +85,8 @@ paid month.
 - [ ] Run the SQL migrations in `supabase/` in date order, including
       `20261223_access.sql` (subscriptions, payments, payment_events, and
       `user_id` on push_subscriptions).
+- [ ] Run `20261226_trial_guard.sql` **before** deploying the app version that
+      uses it. Without it, `/api/access` fails and signed-in users are view-only.
 - [ ] Authentication → URL configuration: set the Site URL to the production
       address and add `https://<your-domain>/**` to the allowed redirect URLs.
 - [ ] Authentication → Emails → SMTP Settings: connect a mail service whose

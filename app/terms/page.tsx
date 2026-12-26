@@ -203,9 +203,37 @@ export default function TermsPage() {
         </p>
       </section>
 
+      <section id="free-trial" style={{ marginBottom: '1.25rem' }}>
+        <h2 style={{ color: '#fbbf24', marginBottom: '0.5rem', fontSize: '1rem' }}>
+          9. Free trial and what we keep to protect it
+        </h2>
+        <p style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
+          Each person gets <strong>one 15-day free trial</strong>. To stop
+          repeat trials, we place a random marker (a cookie) on your device when
+          you sign in, and keep scrambled codes made from your email address,
+          that marker and your internet (IP) address.
+        </p>
+        <ul style={{ color: '#cbd5e1', fontSize: '0.9rem', paddingLeft: '1.25rem', margin: 0 }}>
+          <li style={{ marginBottom: '0.35rem' }}>
+            They are used <strong>only to prevent repeat trials</strong>, not for
+            advertising or to follow you elsewhere.
+          </li>
+          <li style={{ marginBottom: '0.35rem' }}>
+            The IP code is not used after 24 hours and is cleared when the next
+            new account is checked after 2 days. The email and device codes are
+            due for removal 12 months after they were last seen, even if your
+            account is deleted sooner.
+          </li>
+          <li>
+            If you were refused a trial by mistake, write to{' '}
+            <a href="mailto:privacy@sae963.com" style={{ color: '#fbbf24' }}>privacy@sae963.com</a>.
+          </li>
+        </ul>
+      </section>
+
       <section style={{ marginBottom: '1.25rem' }}>
         <h2 style={{ color: '#fbbf24', marginBottom: '0.5rem', fontSize: '1rem' }}>
-          9. Your acceptance
+          10. Your acceptance
         </h2>
         <p style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
           By continuing, you confirm:
