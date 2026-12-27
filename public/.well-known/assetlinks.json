@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sae963.mercedonius",
+      "sha256_cert_fingerprints": ["D2:78:4E:90:D5:0F:64:7A:52:5A:C4:18:C3:FF:19:8A:2E:2E:E3:4A:60:31:BC:15:72:80:85:8E:7E:75:3B:7F"]
+    }
+  }
+]
