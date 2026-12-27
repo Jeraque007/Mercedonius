@@ -489,7 +489,7 @@ export default function CalendarPage(): React.JSX.Element {
           style={{
             display: 'grid',
             gap: '1.5rem',
-            gridTemplateColumns: viewMode === 'dual' ? 'repeat(auto-fit, minmax(340px, 1fr))' : '1fr',
+            gridTemplateColumns: viewMode === 'dual' ? 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' : '1fr',
           }}
         >
           {showMercedonius && (

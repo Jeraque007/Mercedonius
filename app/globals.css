@@ -268,7 +268,7 @@ body {
 
 .day-detail {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 1.5rem;
 }
 
@@ -564,7 +564,7 @@ body {
 }
 
 .calendar-mode-views.dual {
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
 }
 
 .calendar-mode-views.single {
@@ -1192,8 +1192,10 @@ body {
   position: absolute;
   left: 49.64%;
   top: 48.36%;
+  /* Both sides are a share of the square dial, so content can never stretch
+     the block past the rim. */
   width: 54%;
-  aspect-ratio: 1 / 1;
+  height: 54%;
   transform: translate(-50%, -50%);
   z-index: 18;
   display: flex;
@@ -1215,12 +1217,6 @@ body {
   animation: dial-panel-reveal 0.32s ease-out;
 }
 
-@media (max-width: 520px) {
-  .dial-center-panel {
-    width: 58%;
-    padding: 5.5% 9% 7%;
-  }
-}
 
 @keyframes dial-panel-reveal {
   from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
@@ -1326,6 +1322,127 @@ body {
   line-height: 1.3;
   color: #94a3b8;
   text-align: center;
+}
+
+/* Small screens: the dial fills the screen width, its centre shows only the
+   main facts, and .dial-details lists everything below at a readable size.
+   Type inside the dial scales with the dial (cqw), not with the phone's text
+   setting, so it always fits the circle; the list below does follow it. */
+.dial-panel-highlights,
+.dial-details {
+  display: none;
+}
+
+@media (max-width: 700px), (max-height: 600px) {
+  .sundial-dial-page {
+    --dial-w: min(100vw - 8px, 640px, 92svh);
+    width: var(--dial-w);
+    margin-inline: calc((100% - var(--dial-w)) / 2);
+    container-type: inline-size;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+  }
+
+  .dial-center-panel {
+    width: 61%;
+    height: 61%;
+    padding: 5% 6%;
+    justify-content: center;
+    gap: 1.2cqw;
+  }
+
+  .dial-panel-emblem { width: 8cqw; }
+
+  .dial-panel-head {
+    margin: 0;
+    font-size: 4.6cqw;
+    line-height: 1.2;
+  }
+
+  .dial-panel-sub,
+  .dial-panel-rows {
+    display: none;
+  }
+
+  .dial-panel-highlights {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6cqw;
+    width: 100%;
+  }
+
+  .dial-highlight {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .dial-highlight-key {
+    color: #fcd34d;
+    font-weight: 600;
+    font-size: 3.1cqw;
+    line-height: 1.3;
+  }
+
+  .dial-highlight-value {
+    color: #f8fafc;
+    font-weight: 600;
+    font-size: 4.3cqw;
+    line-height: 1.25;
+  }
+
+  .dial-details {
+    display: block;
+    margin: 0.75rem 0 1rem;
+    padding: 1rem;
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    border-radius: 14px;
+    background: rgba(6, 12, 30, 0.92);
+  }
+
+  .dial-details-title {
+    margin: 0;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 1.25rem;
+    color: #fbbf24;
+  }
+
+  .dial-details-sub {
+    margin: 0 0 0.5rem;
+    font-size: 0.9rem;
+    color: #cbd5e1;
+  }
+
+  .dial-details-rows { margin: 0; }
+
+  .dial-details-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: 0.55rem 0;
+    border-top: 1px solid rgba(212, 175, 55, 0.2);
+  }
+
+  .dial-details-row dt {
+    font-size: 0.95rem;
+    color: #fcd34d;
+  }
+
+  .dial-details-row dd {
+    margin: 0;
+    font-size: 1rem;
+    color: #f8fafc;
+    overflow-wrap: anywhere;
+  }
+
+  .dial-details-note {
+    margin: 0.5rem 0 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: #a8b3c4;
+  }
 }
 
 .sundial-interaction-tip {

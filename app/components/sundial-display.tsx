@@ -47,6 +47,8 @@ interface DialPanelData {
   title: string;
   subtitle: string;
   rows: Array<[string, string]>;
+  /** The one or two facts shown inside the dial on small screens; `rows` then sits below it. */
+  highlights: Array<[string, string]>;
   note?: string;
 }
 
@@ -172,6 +174,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           ['Planet', `${glyph} ${planetaryDay.planet}`],
           ['Frequency', `${planetaryDay.frequencyHz.toFixed(1)} Hz`],
         ],
+        highlights: [
+          ['Planet', `${glyph} ${planetaryDay.planet}`],
+          ['Frequency', `${planetaryDay.frequencyHz.toFixed(1)} Hz`],
+        ],
       },
       chakra: {
         title: 'Chakra',
@@ -183,6 +189,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           ['Chakra English', planetaryDay.chakraEnglish],
           ['Frequency', `${planetaryDay.frequencyHz.toFixed(1)} Hz`],
         ],
+        highlights: [
+          ['Sanskrit', planetaryDay.chakraSanskrit],
+          ['English', planetaryDay.chakraEnglish],
+        ],
       },
       zodiac: {
         title: 'Zodiac',
@@ -193,11 +203,16 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           ['Longitude (UTC day-end)', `λ ${sunTropical.eclipticLongitudeDeg.toFixed(1)}°`],
           ['Traditional sign', traditionalSign.sign],
         ],
+        highlights: [
+          ['Sun constellation', `${sunConst.icon} ${sunConst.name}`],
+          ['Sun sign', `${sunTropical.icon} ${sunTropical.name}`],
+        ],
       },
       calendar: {
         title: 'Calendar',
         subtitle: 'Mercedonius and Gregorian civil dates',
         rows: calendarRows,
+        highlights: calendarRows.slice(0, 2),
         note: 'Civil dates per explicit zone · engine-derived.',
       },
       planetary: {
@@ -209,6 +224,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           ['Dies', planetaryDay.dies],
           ['Origin', planetaryDay.origin],
         ],
+        highlights: [
+          ['Planet', `${glyph} ${planetaryDay.planet}`],
+          ['Dies', planetaryDay.dies],
+        ],
       },
       lunar: {
         title: 'Lunar',
@@ -219,6 +238,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           ['Age', `${moonPhase.ageDays.toFixed(1)} d`],
           ['Distance', `${Math.round(astroDay.moonDistanceKm).toLocaleString()} km`],
           ['Moon sign (tropical)', `${moonTropical.icon} ${moonTropical.name}`],
+        ],
+        highlights: [
+          ['Phase', `${moonPhase.icon} ${moonPhase.name}`],
+          ['Illumination', `${moonPhase.illumination.toFixed(1)}%`],
         ],
       },
       seasonal: {
@@ -237,6 +260,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
               ? `${seasonInfo.next.icon} ${nextSeasonal.label} · ${formatUtcInstant(seasonInfo.next.instant)}`
               : '—',
           ],
+        ],
+        highlights: [
+          ['Season now', seasonText],
+          ['Next', nextSeasonal ? nextSeasonal.label : '—'],
         ],
         note: isSouthernHemisphere
           ? 'Southern Hemisphere — equinox/solstice names flipped for local seasons; instants identical.'
@@ -262,6 +289,10 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
               ? `${eclipseName(nextEclipse)}, ${nextEclipse.date.toISOString().slice(0, 10)}`
               : 'Not in catalogue (after 2040)',
           ],
+        ],
+        highlights: [
+          ['This date', astroDay.eclipseStatus === 'none' ? 'None' : 'Eclipse today'],
+          ['Next eclipse', nextEclipse ? nextEclipse.date.toISOString().slice(0, 10) : 'After 2040'],
         ],
         note: 'Source: NASA GSFC eclipse predictions (F. Espenak). Times are greatest eclipse in UTC; visibility depends on where you are.',
       },
@@ -314,6 +345,15 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
           </svg>
           <div className="dial-panel-head">{panel.title}</div>
           <div className="dial-panel-sub">{panel.subtitle}</div>
+          {/* Small screens: the main facts only. The full list is under the dial. */}
+          <div className="dial-panel-highlights">
+            {panel.highlights.map(([key, value]) => (
+              <div className="dial-highlight" key={key}>
+                <span className="dial-highlight-key">{key}</span>
+                <span className="dial-highlight-value">{value}</span>
+              </div>
+            ))}
+          </div>
           <div className="dial-panel-rows">
             {panel.rows.map(([key, value], i) => (
               /* Index-suffixed keys: row labels can repeat (e.g. two
@@ -328,6 +368,22 @@ export function SundialDisplay({ selectedDate, viewMode, latitude = null, timeZo
         </div>
       )}
     </section>
+    {/* Small screens only (see globals.css): every fact at a readable size. */}
+    {panel && (
+      <section className="dial-details" aria-label={`${panel.title} details`}>
+        <h3 className="dial-details-title">{panel.title}</h3>
+        <p className="dial-details-sub">{panel.subtitle}</p>
+        <dl className="dial-details-rows">
+          {panel.rows.map(([key, value], i) => (
+            <div className="dial-details-row" key={`${key}-${i}`}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {panel.note && <p className="dial-details-note">{panel.note}</p>}
+      </section>
+    )}
     {showDialTip && (
       <aside className="sundial-interaction-tip" role="note">
         <span aria-hidden="true">✦</span>
