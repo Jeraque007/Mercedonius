@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test tests/access-rules.test.ts tests/date-utils-timezone.test.ts tests/mercedonius-engine.test.ts tests/seasons.test.ts tests/constellations-moon.test.ts tests/payfast-signature.test.ts tests/mercedonius-ical.test.ts tests/push-reminders.test.ts tests/eclipses.test.ts tests/navigation-sign-in.test.ts tests/trial-guard.test.ts",
+    "test": "tsx --test tests/access-rules.test.ts tests/date-utils-timezone.test.ts tests/mercedonius-engine.test.ts tests/seasons.test.ts tests/constellations-moon.test.ts tests/payfast-signature.test.ts tests/mercedonius-ical.test.ts tests/push-reminders.test.ts tests/eclipses.test.ts tests/navigation-sign-in.test.ts tests/trial-guard.test.ts tests/sidereal.test.ts tests/birthday.test.ts",
     "test:smoke": "tsx scripts/smoke-test.ts"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "date-fns": "^3.6.0",
     "i18next": "^26.5.11",
     "next": "^15.5.31",
+    "nodemailer": "^11.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^14.0.0",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",

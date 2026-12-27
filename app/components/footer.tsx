@@ -74,6 +74,16 @@ export default function Footer() {
         >
           •
           </span>
+        <FooterLink href="/privacy">Privacy</FooterLink>
+        <span
+          style={{
+            color: 'rgba(212,175,55,0.2)',
+            fontSize: '0.5rem',
+            margin: '0 2px',
+          }}
+        >
+          •
+          </span>
         <a
           href="mailto:privacy@sae963.com"
           style={{

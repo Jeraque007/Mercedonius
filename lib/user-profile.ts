@@ -15,7 +15,13 @@ export async function saveUserProfile(
     .maybeSingle();
   if (lookupError) return lookupError;
 
-  const values = { ...fields, email, updated_at: new Date().toISOString() };
+  const values = {
+    ...fields,
+    email,
+    // So the birthday email arrives on the right local day.
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    updated_at: new Date().toISOString(),
+  };
   if (data) {
     const { data: updated, error } = await supabase
       .from('users')

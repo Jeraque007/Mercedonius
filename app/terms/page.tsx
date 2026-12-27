@@ -255,12 +255,14 @@ export default function TermsPage() {
             for general use.
           </li>
           <li style={{ marginBottom: '0.35rem' }}>
-            You accept that your data will be stored for birthday celebration
-            and reminders.
+            You accept that birth details you choose to save are stored to show
+            your birth sky and to send one birthday email a year, which you can
+            switch off.
           </li>
           <li>
-            You accept that your email address will be collected and will be
-            confirmed as authentic for the above mentioned reminder.
+            You accept that your email address will be collected and confirmed
+            with a code when you sign in. See the{' '}
+            <Link href="/privacy" style={{ color: '#fbbf24' }}>Privacy Policy</Link>.
           </li>
         </ul>
       </section>

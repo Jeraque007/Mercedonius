@@ -3,8 +3,8 @@
 /**
  * Official Email Address (under My Sky)
  * ======================================
- * A real, authentic email address used for birthday celebration and
- * reminders. Generic or fictitious addresses are rejected.
+ * A real, authentic email address used to sign in, save birth details and
+ * send the yearly birthday email. Generic or fictitious addresses are rejected.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -43,6 +43,53 @@ function looksGenericOrFictitious(email: string): boolean {
   if (domain.endsWith('.test') || domain.endsWith('.invalid') || domain.endsWith('.localhost'))
     return true;
   return domain.includes('example');
+}
+
+/** Switches the yearly birthday email on or off for the signed-in account. */
+function BirthdayEmailChoice() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const supabase = getSupabaseClient();
+      const id = (await supabase?.auth.getSession())?.data.session?.user.id;
+      if (!supabase || !id) return;
+      const { data, error } = await supabase.from('users').select('birthday_email').eq('id', id).maybeSingle();
+      // No row yet means the default, which is on.
+      if (!error) setOn(data?.birthday_email ?? true);
+    })();
+  }, []);
+
+  const change = async (next: boolean) => {
+    setOn(next);
+    setProblem(false);
+    const supabase = getSupabaseClient();
+    const id = (await supabase?.auth.getSession())?.data.session?.user.id;
+    const { data, error } = supabase && id
+      ? await supabase.from('users').update({ birthday_email: next }).eq('id', id).select('id').maybeSingle()
+      : { data: null, error: true };
+    if (error || !data) {
+      setOn(!next);
+      setProblem(true);
+    }
+  };
+
+  if (on === null) return null;
+  return (
+    <div style={{ margin: '0.75rem 0' }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minHeight: 44, color: '#e2e8f0', cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => void change(e.target.checked)}
+          style={{ width: 20, height: 20, accentColor: '#fbbf24' }}
+        />
+        Email me on my birthday
+      </label>
+      {problem && <p role="alert" style={{ color: '#f87171', fontSize: '0.875rem', margin: 0 }}>That was not saved. Please try again.</p>}
+    </div>
+  );
 }
 
 export function OfficialEmailSection() {
@@ -152,8 +199,8 @@ export function OfficialEmailSection() {
         Official Email Address
       </h2>
       <p style={{ color: '#94a3b8', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-        Add a real email address for birthday reminders. A sign-in code
-        will verify the address before it is saved to your private profile.
+        Sign in with your email to save your birth details. Once a year, on
+        your birthday, we email you your date in both calendars.
       </p>
       {emailOnFile && (
         <p style={{ color: '#cbd5e1', fontSize: '0.9rem', marginBottom: '0.75rem' }}>
@@ -166,6 +213,7 @@ export function OfficialEmailSection() {
           Signed in as {signedInEmail}
         </p>
       )}
+      {signedInEmail && <BirthdayEmailChoice />}
       {status === 'awaiting_confirmation' ? (
         <SignInCodeForm email={email.trim()} onRestart={() => setStatus('idle')} />
       ) : (

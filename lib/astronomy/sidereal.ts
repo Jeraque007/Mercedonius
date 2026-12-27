@@ -8,17 +8,21 @@
  *
  * sidereal_longitude = tropical_longitude − ayanamsa(date)
  *
- * The ayanamsa grows by the general precession rate (~50.3 arcsec/year).
- * Reference: Lahiri ayanamsa ≈ 22°27′46″ (22.462778°) on 2000-01-01 12:00 UTC.
+ * The ayanamsa grows by the general precession rate (~50.3 arcsec/year, or
+ * about 1.4° per century). Reference: the Lahiri (Chitrapaksha) ayanamsa is
+ * ≈ 23°51′11″ on 2000-01-01 12:00 UTC, consistent with its official definition
+ * of 23°15′00.658″ on 21 March 1956.
  */
 
 import { normalizeDegrees } from './coordinates';
 
 /** Lahiri ayanamsa (degrees) at the J2000 epoch (2000-01-01 12:00 UTC). */
-const LAHIRI_AYANAMSA_J2000_DEG = 22.462778;
+const LAHIRI_AYANAMSA_J2000_DEG = 23.853056;
 
-/** General precession in degrees per Julian century (36525 days). */
-const PRECESSION_DEG_PER_CENTURY = 50.28796195;
+/** General precession in degrees per Julian century: 5028.796195″ per century. */
+const PRECESSION_DEG_PER_CENTURY = 5028.796195 / 3600;
+/** Slow increase of that rate (1.1054348″ per century squared). */
+const PRECESSION_DEG_PER_CENTURY_SQ = 1.1054348 / 3600;
 
 /** Days per Julian century. */
 const JULIAN_CENTURY_DAYS = 36525.0;
@@ -30,7 +34,7 @@ const JULIAN_CENTURY_DAYS = 36525.0;
 export function getLahiriAyanamsa(date: Date): number {
   const jd = date.getTime() / 86400000 + 2440587.5;
   const t = (jd - 2451545.0) / JULIAN_CENTURY_DAYS; // Julian centuries from J2000
-  return LAHIRI_AYANAMSA_J2000_DEG + t * PRECESSION_DEG_PER_CENTURY;
+  return LAHIRI_AYANAMSA_J2000_DEG + t * PRECESSION_DEG_PER_CENTURY + t * t * PRECESSION_DEG_PER_CENTURY_SQ;
 }
 
 /**

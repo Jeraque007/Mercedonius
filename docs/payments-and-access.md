@@ -87,6 +87,8 @@ paid month.
       `user_id` on push_subscriptions).
 - [ ] Run `20261226_trial_guard.sql` **before** deploying the app version that
       uses it. Without it, `/api/access` fails and signed-in users are view-only.
+- [ ] Run `20261227_birthday_email.sql` **before** deploying the app version that
+      uses it. Without it, My Sky cannot save emails or birth details.
 - [ ] Authentication → URL configuration: set the Site URL to the production
       address and add `https://<your-domain>/**` to the allowed redirect URLs.
 - [ ] Authentication → Emails → SMTP Settings: connect a mail service whose
@@ -108,7 +110,8 @@ paid month.
 | `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_PASSPHRASE` | Live. Checkout is refused if any is missing. Ignored while `PAYFAST_SANDBOX=true`. If the older name `PAYFAST_SECURITY_PASSPHRASE` is also set, it wins. Redeploy after any change. |
 | `PAYFAST_SANDBOX=true` + `PAYFAST_SANDBOX_MERCHANT_ID`, `PAYFAST_SANDBOX_MERCHANT_KEY`, `PAYFAST_SANDBOX_SALT_PASSPHRASE` | For sandbox testing only (e.g. preview deployments). |
 | `NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_VAPID_SUBJECT` | Daily phone reminders. |
-| `CRON_SECRET` | Vercel sends it to the daily reminder job. |
+| `CRON_SECRET` | Vercel sends it to the daily reminder and birthday email jobs. |
+| `SMTP_HOST`, `SMTP_PORT` (465 if left out), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (`Mercedonius <address@your-domain>`) | Birthday emails, sent daily at 06:00 UTC. Use the same values as Supabase → Authentication → SMTP Settings. None are sent until these are set. |
 
 `NEXT_PUBLIC_PAYMENT_MODE` is no longer used.
 

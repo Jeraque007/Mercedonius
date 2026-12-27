@@ -9,24 +9,12 @@ import {
   type StoredPushSubscription,
 } from '@lib/server/push-reminders';
 import { evaluateAccess, type AccessRecord } from '@lib/access-rules';
+import { hasCronAuthorization } from '@lib/server/cron-auth';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const EMPTY_LOCAL_DATE = '1970-01-01';
-
-function hasCronAuthorization(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const expected = `Bearer ${secret}`;
-  const supplied = req.headers.get('authorization') ?? '';
-  if (expected.length !== supplied.length) return false;
-  let difference = 0;
-  for (let index = 0; index < expected.length; index += 1) {
-    difference |= expected.charCodeAt(index) ^ supplied.charCodeAt(index);
-  }
-  return difference === 0;
-}
 
 export async function GET(req: NextRequest) {
   if (!hasCronAuthorization(req)) {
