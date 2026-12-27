@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+// The signing key lives outside the project. See README.md.
+def keyFile = file(System.getenv('MERCEDONIUS_KEY_PROPERTIES')
+    ?: "${System.getProperty('user.home')}/Mercedonius-app-signing/keystore.properties")
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+android {
+    namespace 'com.sae963.mercedonius'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.sae963.mercedonius'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile new File(keyFile.parentFile, key['storeFile'])
+                storePassword key['password']
+                keyAlias key['alias']
+                keyPassword key['password']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.2'
+}

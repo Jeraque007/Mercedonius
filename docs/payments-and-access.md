@@ -105,7 +105,7 @@ paid month.
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Without these, nobody can sign in and the whole app is view-only. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server only. Never expose to the browser. |
-| `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_SECURITY_PASSPHRASE` | Live. Checkout is refused if any is missing. |
+| `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_PASSPHRASE` | Live. Checkout is refused if any is missing. Ignored while `PAYFAST_SANDBOX=true`. If the older name `PAYFAST_SECURITY_PASSPHRASE` is also set, it wins. Redeploy after any change. |
 | `PAYFAST_SANDBOX=true` + `PAYFAST_SANDBOX_MERCHANT_ID`, `PAYFAST_SANDBOX_MERCHANT_KEY`, `PAYFAST_SANDBOX_SALT_PASSPHRASE` | For sandbox testing only (e.g. preview deployments). |
 | `NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_VAPID_SUBJECT` | Daily phone reminders. |
 | `CRON_SECRET` | Vercel sends it to the daily reminder job. |

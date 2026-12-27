@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Ring, eye and four points of the Mercedonius medallion -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M12,1 L14,4 L10,4 Z M12,23 L10,20 L14,20 Z M1,12 L4,10 L4,14 Z M23,12 L20,14 L20,10 Z M12,4 A8,8 0 1,1 12,20 A8,8 0 1,1 12,4 Z M12,6 A6,6 0 1,0 12,18 A6,6 0 1,0 12,6 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,9 A3,3 0 1,1 12,15 A3,3 0 1,1 12,9 Z" />
+</vector>
