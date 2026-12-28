@@ -110,6 +110,27 @@ export async function ensureAccessRecord(db: SupabaseClient, userId: string, now
   return data as StoredAccessRecord;
 }
 
+/**
+ * True exactly once per account: for the request that creates its access row.
+ * The row starts as 'pending', which startTrialIfAllowed() then decides.
+ */
+export async function isFirstVisit(db: SupabaseClient, userId: string, now = new Date()): Promise<boolean> {
+  const { data, error } = await db
+    .from('subscriptions')
+    .upsert(
+      {
+        user_id: userId,
+        trial_started_at: now.toISOString(),
+        trial_ends_at: now.toISOString(),
+        trial_denied: 'pending',
+      },
+      { onConflict: 'user_id', ignoreDuplicates: true },
+    )
+    .select('user_id');
+  if (error) throw new Error(`Could not create access: ${error.message}`);
+  return data.length > 0;
+}
+
 /** Access state for a user. */
 export async function getUserAccess(db: SupabaseClient, userId: string, now = new Date()): Promise<AccessState & { feedToken: string }> {
   const record = await ensureAccessRecord(db, userId, now);

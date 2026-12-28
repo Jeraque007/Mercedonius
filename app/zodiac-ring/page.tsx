@@ -12,6 +12,7 @@ import {
 import { getSunConstellation, getCalendarDayWithAstronomy, getSunTropicalSign } from '@lib/calendar-service';
 import { getSiderealSign } from '@lib/astronomy';
 import { useSettings } from '../components/settings-context';
+import PageIntro from '../components/page-intro';
 
 interface ZodiacRingPageProps {}
 
@@ -91,6 +92,10 @@ export default function ZodiacRingPage(): React.JSX.Element {
         >
           Astronomical Zodiac
         </h1>
+        <PageIntro
+          what="A map of the star groups (constellations) that the Sun passes in front of during the year. There are 13 of them, not 12. The extra one is called Ophiuchus."
+          how="The marker on the ring shows where the Sun is today. Tap any part of the ring to see which star group it is and how much of the circle it takes up. This may not match your star sign: star signs split the sky into 12 equal parts, but the real star groups are all different sizes."
+        />
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
           <span className="date-kind">Mercedonius</span>{' '}
           {mercedoniusLabel}
@@ -100,15 +105,6 @@ export default function ZodiacRingPage(): React.JSX.Element {
         </p>
         <p style={{ margin: '0.25rem 0 0', color: '#fbbf24' }}>Sun: {sunSignLine}</p>
       </header>
-
-      <section style={{ marginBottom: '1.5rem' }}>
-        <p style={{ color: '#cbd5e1', lineHeight: 1.6, margin: 0 }}>
-          The astronomical zodiac is based on actual IAU constellation boundaries. The Sun's apparent
-          annual path crosses 13 constellations, including Ophiuchus; the traditional Western zodiac
-          divides the ecliptic into twelve equal 30-degree signs. Click any ring section to focus the
-          centre.
-        </p>
-      </section>
 
       <ZodiacRing
         selectedDateLabel={gregorianLabel}

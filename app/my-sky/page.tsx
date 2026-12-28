@@ -14,6 +14,7 @@ import {
   getMoonName,
   getMoonIcon,
 } from '@lib/calendar-service';
+import PageIntro from '../components/page-intro';
 
 export default function MyskyPage(): React.JSX.Element {
   const router = useRouter();
@@ -99,6 +100,10 @@ export default function MyskyPage(): React.JSX.Element {
         >
           My Sky
         </h1>
+        <PageIntro
+          what="A look at the sky at the moment you were born: where the Sun and Moon were, and which sign was rising over the horizon."
+          how="Sign in with your email, then enter your birth date, time and place. The app works out your birth sky and shows it next to today’s sky, so you can compare them. The exact birth time matters most for your rising sign, because it changes about every two hours."
+        />
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
           {formatDateForDisplay(now)} · {location.name}
         </p>

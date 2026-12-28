@@ -1,6 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { amountsMatch, extendPaidThrough, isPlanId, type PlanId } from '@lib/access-rules';
+import { newSubscriberMessage } from '@lib/owner-email';
+import { emailOwner } from '@lib/server/owner-email';
 import { createServiceDatabaseClient, ensureAccessRecord, ServiceUnavailableError } from '@lib/server/access';
 import {
   confirmItnWithPayFast,
@@ -108,6 +110,23 @@ export async function POST(req: NextRequest) {
         .eq('pf_payment_id', pfPaymentId)
         .eq('payment_status', status);
       throw applyError;
+    }
+
+    // A renewal arrives for a payment that is already complete, so it sends nothing.
+    if (status === 'COMPLETE' && payment.status !== 'complete') {
+      after(() => emailOwner(async () => {
+        const [{ data: account }, { data: row }] = await Promise.all([
+          db.auth.admin.getUserById(payment.user_id),
+          db.from('subscriptions').select('paid_through').eq('user_id', payment.user_id).maybeSingle(),
+        ]);
+        return newSubscriberMessage({
+          email: account.user?.email ?? payment.user_id,
+          plan: payment.plan,
+          amount: Number(payment.amount_zar).toFixed(2),
+          paidThrough: row?.paid_through ?? null,
+          test: config.sandbox,
+        });
+      }));
     }
 
     console.log('[PayFast ITN] processed', { paymentId, status, plan: payment.plan });

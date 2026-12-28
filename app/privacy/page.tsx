@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: 'What information Mercedonius uses, why, who receives it, and how to have it deleted.',
 };
 
-const UPDATED = '27 December 2026';
+const UPDATED = '28 December 2026';
 /** The person responsible for the information, and where they are based. */
 const OPERATOR = 'Sylvana Ellis, Fourways, Sandton, South Africa';
 
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
       <ul style={list}>
         <li style={item}><strong>Supabase:</strong> accounts and database.</li>
         <li style={item}><strong>Vercel:</strong> website hosting.</li>
-        <li style={item}><strong>Our email provider:</strong> delivers sign-in codes and birthday emails.</li>
+        <li style={item}><strong>Our email provider:</strong> delivers sign-in codes, birthday emails, and a note to us with your email address when you join or subscribe.</li>
         <li style={item}><strong>PayFast:</strong> payments, if you subscribe.</li>
         <li style={item}><strong>Your browser’s notification service</strong> (Google’s, in Chrome): reminders, if you turn them on.</li>
         <li style={item}><strong>OpenStreetMap:</strong> the place names you search for.</li>

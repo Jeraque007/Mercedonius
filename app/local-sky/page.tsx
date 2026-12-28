@@ -6,6 +6,7 @@ import { nextPage, previousPage } from '@lib/page-order';
 import { LocalSkyPanel } from '../components/local-sky-panel';
 import { getLocalSky } from '@lib/calendar-service';
 import { useSettings } from '../components/settings-context';
+import PageIntro from '../components/page-intro';
 
 interface LocalSkyPageProps {}
 
@@ -78,6 +79,10 @@ export default function LocalSkyPage(): React.JSX.Element {
         >
           Local Sky
         </h1>
+        <PageIntro
+          what="What the Sun and Moon are doing today where you live: when they rise and when they set."
+          how="The app uses your device’s location, or a place you pick in Settings. It then works out the times for that exact spot, because the Sun rises at a different time in every place. You can show the times as 12-hour (6:30 PM) or 24-hour (18:30)."
+        />
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
           {location.name} · {location.timeZone}
         </p>

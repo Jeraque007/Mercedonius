@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { newMemberMessage } from '@lib/owner-email';
 import {
   createServiceDatabaseClient,
   getRequestUser,
   getUserAccess,
+  isFirstVisit,
   ServiceUnavailableError,
   startTrialIfAllowed,
 } from '@lib/server/access';
+import { emailOwner } from '@lib/server/owner-email';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,9 +38,23 @@ export async function GET(req: NextRequest) {
     const device = UUID.test(known) ? known : randomUUID();
     // Vercel sets these headers itself, so visitors cannot fake them.
     const ip = req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for');
+    const firstVisit = await isFirstVisit(db, user.id);
     await startTrialIfAllowed(db, user, device, ip);
 
     const { feedToken, ...access } = await getUserAccess(db, user.id);
+    if (firstVisit) {
+      // Sent after the reply, so signing in is not slowed down.
+      after(() => emailOwner(async () => {
+        const { count } = await db.from('subscriptions').select('user_id', { count: 'exact', head: true });
+        return newMemberMessage({
+          email: user.email ?? user.id,
+          joined: new Date(),
+          trialEndsAt: access.trialEndsAt ?? new Date().toISOString(),
+          trialDenied: access.trialDenied ?? null,
+          members: count,
+        });
+      }));
+    }
     const feedUrl = access.hasAccess
       ? `${req.nextUrl.origin}/mercedonius.ics?key=${encodeURIComponent(feedToken)}`
       : null;

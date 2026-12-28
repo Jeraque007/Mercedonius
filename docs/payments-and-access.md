@@ -111,7 +111,8 @@ paid month.
 | `PAYFAST_SANDBOX=true` + `PAYFAST_SANDBOX_MERCHANT_ID`, `PAYFAST_SANDBOX_MERCHANT_KEY`, `PAYFAST_SANDBOX_SALT_PASSPHRASE` | For sandbox testing only (e.g. preview deployments). |
 | `NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_VAPID_SUBJECT` | Daily phone reminders. |
 | `CRON_SECRET` | Vercel sends it to the daily reminder and birthday email jobs. |
-| `SMTP_HOST`, `SMTP_PORT` (465 if left out), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (`Mercedonius <address@your-domain>`) | Birthday emails, sent daily at 06:00 UTC. Use the same values as Supabase → Authentication → SMTP Settings. None are sent until these are set. |
+| `SMTP_HOST`, `SMTP_PORT` (465 if left out), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (`Mercedonius <address@your-domain>`) | Birthday emails, sent daily at 06:00 UTC. Use the same values as Supabase → Authentication → SMTP Settings. None are sent until these are set. They also send the owner an email for each new member and new subscriber. |
+| `OWNER_EMAIL` | Optional. Where the new member and new subscriber emails go. Without it they go to the `EMAIL_FROM` address. |
 
 `NEXT_PUBLIC_PAYMENT_MODE` is no longer used.
 

@@ -36,6 +36,7 @@ import { MONTH_ART } from '@lib/month-art';
 import { DAYS_OF_WEEK } from '@lib/month-config';
 import { useSettings } from '../components/settings-context';
 import { AccessBanner, useAccess } from '../components/access-context';
+import PageIntro from '../components/page-intro';
 
 /** Latin weekday short names (Sunday-first), used in Mercedonius view */
 const LATIN_WEEKDAY_SHORT = ['Sol', 'Lun', 'Mar', 'Mer', 'Iov', 'Ven', 'Sat'];
@@ -264,6 +265,10 @@ export default function CalendarPage(): React.JSX.Element {
         >
           Mercedonius Calendar
         </h1>
+        <PageIntro
+          what="A different way to count the year. Instead of 12 uneven months, Mercedonius has 13 months of exactly 28 days, which is 4 full weeks each. One or two extra days at the end finish the year."
+          how="The year starts in March, when day and night are almost the same length. Tap any day in the calendar to see its Mercedonius date next to the normal (Gregorian) date, plus what the Sun and Moon are doing. Tap the buttons on the sundial to explore more. “AUC” is the year counted from the founding of ancient Rome."
+        />
         <p style={{ margin: '0.25rem 0 0', color: '#94a3b8' }}>
           <span className="date-kind">Mercedonius</span>{' '}
           {mercedoniusLabel}

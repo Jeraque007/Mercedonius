@@ -11,7 +11,7 @@ export class MailConfigError extends Error {}
 export function createMailer(env: Record<string, string | undefined> = process.env): { mailer: Transporter; from: string } {
   const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM } = env;
   const missing = Object.entries({ SMTP_HOST, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM }).filter(([, v]) => !v?.trim()).map(([k]) => k);
-  if (missing.length > 0) throw new MailConfigError(`Birthday emails need ${missing.join(', ')}.`);
+  if (missing.length > 0) throw new MailConfigError(`Emails need ${missing.join(', ')}.`);
   const port = Number(env.SMTP_PORT || 465);
   return {
     mailer: nodemailer.createTransport({
