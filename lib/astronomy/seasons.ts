@@ -3,10 +3,11 @@
  * ==============================================================
  *
  * An equinox/solstice is defined by the instant the Sun's apparent
- * ecliptic longitude λ crosses 0° / 90° / 180° / 270°. This module finds
- * those instants by scanning + bisection on λ(t) (Meeus ch. 25 model,
- * ~0.01° accuracy ⇒ instants accurate to roughly 15 minutes; the bisection
- * converges the model itself to ~1 second).
+ * ecliptic longitude λ crosses 0° / 90° / 180° / 270°. The yearly instants
+ * come from NASA JPL's DE440 for 2000–2050 (data/seasonal-instants.ts) and
+ * from Meeus ch. 27 otherwise (within about 2.5 minutes of DE440, 1850–2149).
+ * findSolarLongitudeCrossing() solves any other longitude by bisection on
+ * λ(t) (Meeus ch. 25 model, good to several minutes).
  *
  * Replaces the former fixed "noon UTC on Mar 20/Jun 21/…" placeholders —
  * every event carries provenance 'live' and the exact computed time.
@@ -15,6 +16,7 @@
 import { getSunEclipticPosition } from './sun';
 import { normalizeDegrees } from './coordinates';
 import type { AstronomicalEvent } from './types';
+import { JPL_SEASONAL_INSTANTS } from '../../data/seasonal-instants';
 import type { DataProvenance } from '../provenance';
 
 export interface SeasonalInstant {
@@ -94,6 +96,58 @@ export function findSolarLongitudeCrossing(
   return new Date((low + high) / 2);
 }
 
+// Meeus, Astronomical Algorithms, tables 27.B and 27.C (years 1000–3000).
+const MEAN_JDE0: Record<number, readonly number[]> = {
+  0: [2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057],
+  90: [2451716.56767, 365241.62603, 0.00325, 0.00888, -0.0003],
+  180: [2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078],
+  270: [2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032],
+};
+const PERIODIC_TERMS: ReadonlyArray<readonly [number, number, number]> = [
+  [485, 324.96, 1934.136], [203, 337.23, 32964.467], [199, 342.08, 20.186], [182, 27.85, 445267.112],
+  [156, 73.14, 45036.886], [136, 171.52, 22518.443], [77, 222.54, 65928.934], [74, 296.72, 3034.906],
+  [70, 243.58, 9037.513], [58, 119.81, 33718.147], [52, 297.17, 150.678], [50, 21.02, 2281.226],
+  [45, 247.54, 29929.562], [44, 325.15, 31555.956], [29, 60.93, 4443.417], [18, 155.12, 67555.328],
+  [17, 288.79, 4562.452], [16, 198.04, 62894.029], [14, 199.76, 31436.921], [12, 95.39, 14577.848],
+  [12, 287.11, 31931.756], [12, 320.81, 34777.259], [9, 227.73, 1222.114], [8, 15.45, 16859.074],
+];
+/** Terrestrial Time minus Universal Time in seconds; values between years are interpolated. */
+const DELTA_T_TABLE: ReadonlyArray<readonly [number, number]> = [
+  [1799, 18.7], [1820, 16.5], [1840, 7.6], [1860, 9], [1870, 2.4], [1880, -3.2], [1890, -3.9], [1900, -2],
+  [1910, 11.1], [1920, 21.6], [1940, 24.4], [1960, 33.1], [1970, 39.9], [1980, 50.5], [1990, 56.9],
+  [2000, 63.8], [2010, 66.1], [2020, 69.4], [2030, 69.1], [2050, 71.4], [2075, 80.4], [2100, 95.9],
+  [2150, 146.3], [2201, 223.4],
+];
+
+function deltaTSeconds(year: number): number {
+  const last = DELTA_T_TABLE.length - 1;
+  if (year <= DELTA_T_TABLE[0][0]) return DELTA_T_TABLE[0][1];
+  if (year >= DELTA_T_TABLE[last][0]) return DELTA_T_TABLE[last][1];
+  const i = DELTA_T_TABLE.findIndex(([y]) => y > year);
+  const [y0, d0] = DELTA_T_TABLE[i - 1];
+  const [y1, d1] = DELTA_T_TABLE[i];
+  return d0 + ((d1 - d0) * (year - y0)) / (y1 - y0);
+}
+
+/** Equinox or solstice of a Gregorian year, to the nearest minute as almanacs print it. */
+function seasonalInstant(year: number, longitudeDeg: number): Date {
+  const exact = JPL_SEASONAL_INSTANTS[year]?.[longitudeDeg / 90];
+  if (exact) return new Date(`${year}-${exact}:00Z`);
+
+  const rad = Math.PI / 180;
+  const y = (year - 2000) / 1000;
+  const jde0 = MEAN_JDE0[longitudeDeg].reduce((sum, c, power) => sum + c * y ** power, 0);
+  const T = (jde0 - 2451545) / 36525;
+  const W = (35999.373 * T - 2.47) * rad;
+  const lambda = 1 + 0.0334 * Math.cos(W) + 0.0007 * Math.cos(2 * W);
+  const S = PERIODIC_TERMS.reduce((sum, [a, b, c]) => sum + a * Math.cos((b + c * T) * rad), 0);
+  const jde = jde0 + (0.00001 * S) / lambda;
+  const ms = (jde - 2440587.5) * 86400000 - deltaTSeconds(year) * 1000;
+  const rounded = new Date(Math.round(ms / 60000) * 60000);
+  // The March equinox's UTC date starts the year, so rounding must never move it to the next day.
+  return rounded.getUTCDate() === new Date(ms).getUTCDate() ? rounded : new Date(Math.floor(ms / 60000) * 60000);
+}
+
 const SEASONAL_CACHE = new Map<number, SeasonalInstant[]>();
 
 /** All four seasonal instants of a Gregorian year — live-computed, cached per year. */
@@ -101,18 +155,10 @@ export function getSeasonalInstants(year: number): SeasonalInstant[] {
   const cached = SEASONAL_CACHE.get(year);
   if (cached) return cached;
 
-  const results: SeasonalInstant[] = [];
-  const yearStart = Date.UTC(year, 0, 1);
-  for (const target of SEASONAL_TARGETS) {
-    const instant =
-      findSolarLongitudeCrossing(target.longitudeDeg, new Date(yearStart), 366) ??
-      // Defensive fallback (should not occur): nearest-day placeholder is
-      // NEVER emitted — skip and let the caller label it unavailable.
-      null;
-    if (instant) {
-      results.push({ ...target, instant });
-    }
-  }
+  const results: SeasonalInstant[] = SEASONAL_TARGETS.map((target) => ({
+    ...target,
+    instant: seasonalInstant(year, target.longitudeDeg),
+  }));
   results.sort((a, b) => a.instant.getTime() - b.instant.getTime());
   SEASONAL_CACHE.set(year, results);
   return results;

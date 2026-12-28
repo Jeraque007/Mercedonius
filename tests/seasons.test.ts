@@ -38,6 +38,13 @@ describe('getSeasonalInstants', () => {
     });
   });
 
+  test('2027 matches NASA JPL DE440 to the minute, as printed in the calendars', () => {
+    assert.deepEqual(
+      getSeasonalInstants(2027).map((s) => s.instant.toISOString().slice(0, 16)),
+      ['2027-03-20T20:25', '2027-06-21T14:11', '2027-09-23T06:02', '2027-12-22T02:42']
+    );
+  });
+
   test('regression: aggregating multi-year windows still yields every instant', () => {
     // The old full-window sign check failed on windows ≥ 1 year (λ wraps),
     // which once made 3-year aggregation return nothing.
